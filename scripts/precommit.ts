@@ -1,0 +1,301 @@
+import { NodeServices } from "@effect/platform-node";
+import {
+  Cause,
+  Deferred,
+  Effect,
+  FileSystem,
+  Option,
+  Path,
+  Schema,
+  Stream,
+} from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
+
+type Signal = "SIGINT" | "SIGTERM";
+
+class PrecommitError extends Schema.TaggedError<
+  PrecommitError,
+  { readonly brand: unique symbol }
+>()("PrecommitError", { message: Schema.String }) {}
+
+const rootInput =
+  /^(?:scripts\/|tools\/|deploy\/|(?:package\.json|pnpm-(?:lock\.yaml|workspace\.yaml)|turbo\.json|tsconfig[^/]*\.json|oxlint\.config\.ts|lefthook\.yml|\.npmrc|\.gitattributes)$)/u;
+
+const listenForInterrupt = Effect.fnUntraced(function* listenForInterrupt() {
+  const signal = yield* Deferred.make<Signal>();
+
+  const onInterrupt = () => {
+    Deferred.doneUnsafe(signal, Effect.succeed("SIGINT"));
+  };
+
+  const onTerminate = () => {
+    Deferred.doneUnsafe(signal, Effect.succeed("SIGTERM"));
+  };
+
+  yield* Effect.acquireRelease(
+    Effect.sync(() => {
+      process.on("SIGINT", onInterrupt);
+      process.on("SIGTERM", onTerminate);
+    }),
+    () =>
+      Effect.sync(() => {
+        process.off("SIGINT", onInterrupt);
+        process.off("SIGTERM", onTerminate);
+      })
+  );
+
+  return signal;
+});
+
+const validate = Effect.fnUntraced(function* validate(
+  signal: Deferred.Deferred<Signal>
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
+  const interrupted = Deferred.await(signal).pipe(
+    Effect.flatMap(
+      (received) =>
+        new PrecommitError({ message: `Interrupted by ${received}` })
+    )
+  );
+
+  const checkInterrupt = Effect.suspend(() =>
+    Deferred.isDoneUnsafe(signal) ? interrupted : Effect.void
+  );
+
+  const execute = Effect.fnUntraced(function* execute(
+    program: string,
+    args: readonly string[],
+    options: ChildProcess.CommandOptions = {}
+  ) {
+    yield* checkInterrupt;
+
+    const capture = options.stdout !== "inherit";
+
+    const child = yield* spawner.spawn(
+      ChildProcess.make(program, args, {
+        stdin: capture ? "ignore" : "inherit",
+        stdout: capture ? "pipe" : "inherit",
+        stderr: "inherit",
+        ...options,
+        detached: true,
+      })
+    );
+
+    const output = yield* Effect.raceFirst(
+      Effect.all(
+        {
+          status: child.exitCode,
+          text: capture
+            ? Stream.mkString(Stream.decodeText(child.stdout))
+            : Effect.succeed(""),
+        },
+        { concurrency: "unbounded" }
+      ),
+      Deferred.await(signal).pipe(
+        Effect.flatMap((received) =>
+          child.kill({ killSignal: received }).pipe(Effect.ignore)
+        ),
+        Effect.andThen(interrupted)
+      )
+    );
+
+    yield* checkInterrupt;
+
+    if (output.status !== 0) {
+      return yield* new PrecommitError({
+        message: `${program} ${args.join(" ")} exited ${output.status}`,
+      });
+    }
+
+    return output.text.trimEnd();
+  }, Effect.scoped);
+
+  const git = (
+    args: readonly string[],
+    options?: ChildProcess.CommandOptions
+  ) => execute("git", ["--no-optional-locks", ...args], options);
+
+  const gitPath = (name: string) =>
+    git(["rev-parse", "--path-format=absolute", "--git-path", name]);
+
+  const root = yield* git(["rev-parse", "--show-toplevel"]);
+  const indexPath = yield* gitPath("index");
+  const sourceIndex = yield* fs.readFile(indexPath);
+  const base = yield* git(["rev-parse", "--verify", "HEAD"]);
+
+  const cacheHome = path.resolve(
+    process.env.XDG_CACHE_HOME ??
+      path.join(process.getBuiltinModule("node:os").homedir(), ".cache")
+  );
+
+  const hookHome = path.join(cacheHome, "ratcast", "precommit");
+
+  const gitLocalKeys = new Set(
+    (yield* git(["rev-parse", "--local-env-vars"])).split("\n")
+  );
+
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !gitLocalKeys.has(key))
+  );
+
+  yield* fs.makeDirectory(hookHome, { recursive: true });
+
+  const staged = yield* fs.makeTempDirectoryScoped({
+    directory: hookHome,
+    prefix: "tree-",
+  });
+
+  const isolated = { cwd: staged, env };
+
+  const pnpm = (args: readonly string[]) =>
+    execute("pnpm", args, { ...isolated, stdout: "inherit" });
+
+  const saveSummaries = Effect.gen(function* saveSummaries() {
+    const summaries = path.join(staged, ".turbo/runs");
+
+    if (yield* fs.exists(summaries)) {
+      const receipt = yield* fs.makeTempDirectory({
+        directory: hookHome,
+        prefix: "run-",
+      });
+
+      yield* fs.copy(summaries, receipt);
+      process.stdout.write(`pre-commit: Turbo summaries at ${receipt}\n`);
+    }
+  });
+
+  yield* Effect.gen(function* validateStagedTree() {
+    const objectFormat = yield* git(["rev-parse", "--show-object-format"]);
+    yield* git(
+      ["init", "--quiet", "--template=", `--object-format=${objectFormat}`],
+      isolated
+    );
+    const gitDir = path.join(staged, ".git");
+    const objects = yield* gitPath("objects");
+    yield* fs.writeFileString(
+      path.join(gitDir, "objects/info/alternates"),
+      `${objects}\n`
+    );
+    yield* fs.writeFileString(path.join(gitDir, "HEAD"), `${base}\n`);
+    const shallow = yield* gitPath("shallow");
+
+    if (yield* fs.exists(shallow)) {
+      yield* fs.copyFile(shallow, path.join(gitDir, "shallow"));
+    }
+
+    const sharedIndex = yield* git([
+      "rev-parse",
+      "--path-format=absolute",
+      "--shared-index-path",
+    ]);
+
+    if (sharedIndex !== "") {
+      yield* fs.copyFile(
+        path.resolve(root, sharedIndex),
+        path.join(gitDir, path.basename(sharedIndex))
+      );
+    }
+
+    yield* fs.writeFile(path.join(gitDir, "index"), sourceIndex);
+    const tree = yield* git(["write-tree"], isolated);
+    yield* git(["read-tree", tree], isolated);
+    yield* git(["checkout-index", "--all", "--force"], isolated);
+
+    const paths = yield* git(
+      ["diff", "--cached", "--name-only", "--no-renames", "-z", base, "--"],
+      isolated
+    );
+
+    const rootChanged = paths.split("\0").some((file) => rootInput.test(file));
+    yield* pnpm([
+      "install",
+      "--frozen-lockfile",
+      "--offline",
+      "--config.package-import-method=clone-or-copy",
+    ]);
+
+    let extra = "";
+
+    if (!rootChanged) {
+      const inventory = yield* execute(
+        "pnpm",
+        ["exec", "turbo", "ls", "--output=json"],
+        isolated
+      );
+
+      extra = yield* execute(process.execPath, ["scripts/precommit-scope.ts"], {
+        ...isolated,
+        stdin: Stream.make(new TextEncoder().encode(`${inventory}\0${paths}`)),
+      });
+    }
+
+    const full = rootChanged || extra === "full";
+
+    const filters = [
+      `--filter=...[${base}]`,
+      "--filter=//",
+      ...extra.split("\n").filter(Boolean),
+    ];
+
+    process.stdout.write(
+      `pre-commit: ${full ? "full" : "affected"} check and test of staged tree ${tree}\n`
+    );
+
+    const cacheDir =
+      env.TURBO_CACHE_DIR === undefined
+        ? path.join(hookHome, "cache")
+        : path.resolve(root, env.TURBO_CACHE_DIR);
+
+    yield* pnpm([
+      "turbo",
+      "run",
+      "check",
+      "test",
+      "test:fence",
+      "lint",
+      "--summarize",
+      `--cache-dir=${cacheDir}`,
+      ...(full ? [] : filters),
+    ]);
+
+    const currentIndex = yield* fs.readFile(indexPath);
+
+    if (
+      currentIndex.length !== sourceIndex.length ||
+      !currentIndex.every((byte, index) => byte === sourceIndex[index]) ||
+      (yield* git(["rev-parse", "HEAD"])) !== base
+    ) {
+      return yield* new PrecommitError({
+        message:
+          "HEAD or the index changed during validation; retry the commit",
+      });
+    }
+
+    return yield* Effect.void;
+  }).pipe(Effect.ensuring(Effect.orDie(saveSummaries)));
+}, Effect.scoped);
+
+const main = Effect.gen(function* main() {
+  const signal = yield* listenForInterrupt();
+  yield* validate(signal).pipe(
+    Effect.catchCause((cause) =>
+      Effect.sync(() => {
+        const error = Cause.squash(cause);
+        process.stderr.write(
+          `Pre-commit did not validate the staged tree. ${error instanceof Error ? error.message : String(error)}. Fix: see the output above and rerun \`git commit\`.\n`
+        );
+        process.exitCode = 1;
+      })
+    )
+  );
+  const pending = yield* Deferred.poll(signal);
+
+  if (Option.isSome(pending)) {
+    process.exitCode = (yield* pending.value) === "SIGINT" ? 130 : 143;
+  }
+}).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
+
+Effect.runFork(main);

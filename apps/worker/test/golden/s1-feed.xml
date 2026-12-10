@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:podcast="https://podcastindex.org/namespace/1.0">
+<channel><title>Ratcast Tone Test</title><link>{{BASE}}/shows/s1/feed.xml</link><description>Thirty seconds of a 440 Hz tone, for checking the feed.</description>
+<language>en</language><lastBuildDate>Thu, 01 Jan 2026 00:00:00 GMT</lastBuildDate><generator>Ratcast</generator>
+<atom:link href="{{BASE}}/shows/s1/feed.xml" rel="self" type="application/rss+xml"/>
+<podcast:guid>{{GUID}}</podcast:guid><podcast:locked owner="{{OWNER_EMAIL}}">yes</podcast:locked>
+<itunes:author>Ratcast</itunes:author><itunes:owner><itunes:name>Ratcast</itunes:name><itunes:email>{{OWNER_EMAIL}}</itunes:email></itunes:owner>
+<itunes:explicit>false</itunes:explicit><itunes:type>episodic</itunes:type><itunes:category text="Technology"/>
+<itunes:image href="{{BASE}}/media/s1/cover.png"/>
+<item><title>Tone one</title><description>A steady 440 Hz tone.</description>
+<guid isPermaLink="false">ratcast:s1:tone-1</guid><pubDate>Thu, 01 Jan 2026 00:00:00 GMT</pubDate>
+<enclosure url="{{BASE}}/media/s1/episodes/tone.mp3" length="{{LENGTH}}" type="audio/mpeg"/>
+<itunes:duration>30</itunes:duration><itunes:explicit>false</itunes:explicit><itunes:episodeType>full</itunes:episodeType></item>
+</channel></rss>

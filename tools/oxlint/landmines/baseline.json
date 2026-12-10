@@ -1,0 +1,41 @@
+{
+  "apps/infra/test/stack.test.ts": [
+    {
+      "budget": [
+        "test",
+        [
+          "prod names the Worker ratcast and the bucket ratcast-private, and retains both"
+        ],
+        "timeout",
+        "30000"
+      ],
+      "reason": "Compiling the stack imports the whole Worker and Domain graph; about 2.5 s idle, and a loaded gate can push it past the 5 s default."
+    },
+    {
+      "budget": [
+        "test",
+        ["lane stages get generated names and destroy what they made"],
+        "timeout",
+        "30000"
+      ],
+      "reason": "Same full stack compile as the prod case, for a lane stage."
+    },
+    {
+      "budget": [
+        "test",
+        [
+          "the Worker binds the reconcile cron and every Domain Durable Object class; a live deploy never binds the operator token, local dev binds it as a secret"
+        ],
+        "timeout",
+        "30000"
+      ],
+      "reason": "Same full stack compile as the prod case, twice (live and local dev), read for its Worker bindings."
+    }
+  ],
+  "apps/worker/vitest.config.ts": [
+    {
+      "budget": ["config", ["test"], "hookTimeout", "60000"],
+      "reason": "Alchemy's test harness starts and tears down a local workerd scratch stack per file in its hooks; that takes 10 to 30 s under load."
+    }
+  ]
+}

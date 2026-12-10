@@ -1,0 +1,8 @@
+# Validate the staged tree before creating a commit.
+# Install: pnpm exec lefthook install (also via prepare)
+pre-commit:
+  parallel: false
+  commands:
+    staged:
+      run: >-
+        staged_hook=$(git show :scripts/precommit.ts) && node --input-type=module-typescript -e "$staged_hook"

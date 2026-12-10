@@ -1,0 +1,12 @@
+verifyDepsBeforeRun: error
+
+packages:
+  - "apps/*"
+  - "packages/*"
+
+allowBuilds:
+  esbuild: true
+  lefthook: true
+  msgpackr-extract: true
+  protobufjs: true
+  workerd: true

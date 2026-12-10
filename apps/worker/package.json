@@ -1,0 +1,35 @@
+{
+  "name": "@ratcast/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "effect-tsrs diagnostics --project tsconfig.json --strict --type-check",
+    "check": "pnpm run typecheck",
+    "test": "node test/faults.ts",
+    "test:plain": "vitest run"
+  },
+  "dependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.87",
+    "@alchemy.run/domain": "2.0.0-beta.87",
+    "@cfworker/json-schema": "4.1.1",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@ratcast/domain": "workspace:*",
+    "@ratcast/feed": "workspace:*",
+    "alchemy": "2.0.0-beta.87",
+    "effect": "4.2.0",
+    "saxes": "6.0.0"
+  },
+  "devDependencies": {
+    "@alchemy.run/test": "2.0.0-beta.87",
+    "@effect/platform-node": "4.2.0",
+    "@effect/vitest": "4.2.0",
+    "@ratcast/cli": "workspace:*",
+    "@types/node": "24.19.4",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "globalDependencies": ["tsconfig.base.json", "deploy/**"],
+  "globalPassThroughEnv": ["pnpm_config_pm_on_fail", "TMPDIR"],
+  "tasks": {
+    "typecheck": {
+      "dependsOn": ["^typecheck"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
+      "outputs": []
+    },
+    "//#typecheck-scripts": {
+      "inputs": ["$TURBO_DEFAULT$", "!.brain/**", "!spikes/**", "!**/*.md"],
+      "outputs": []
+    },
+    "build": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$"],
+      "outputs": ["dist/**"]
+    },
+    "test": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
+      "outputs": [],
+      "passThroughEnv": ["HOME", "USER", "XDG_*", "RATCAST_*"]
+    },
+    "//#test:fence": {
+      "inputs": ["scripts/**", "oxlint.config.ts", "package.json"],
+      "outputs": []
+    },
+    "lint": {
+      "outputs": []
+    },
+    "//#lint": {
+      "outputs": []
+    },
+    "check": {
+      "dependsOn": ["typecheck", "//#lint", "//#typecheck-scripts"],
+      "outputs": []
+    }
+  }
+}

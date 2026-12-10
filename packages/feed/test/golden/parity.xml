@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:podcast="https://podcastindex.org/namespace/1.0">
+<channel><title>Tone &amp; &lt;Show&gt;</title><link>https://ratcast.example.test/shows/tone-show/feed.xml</link><description>A &quot;thirty&quot; second tone.</description>
+<language>en</language><lastBuildDate>Sun, 06 Dec 2026 17:00:00 GMT</lastBuildDate><generator>Ratcast</generator>
+<atom:link href="https://ratcast.example.test/shows/tone-show/feed.xml" rel="self" type="application/rss+xml"/>
+<podcast:guid>8e7f3b5c-5d47-5c8e-9d2a-1f6e6e0b7a11</podcast:guid><podcast:locked owner="{{OWNER_EMAIL}}">yes</podcast:locked>
+<itunes:author>Ratcast</itunes:author><itunes:owner><itunes:name>Ratcast Operator</itunes:name><itunes:email>{{OWNER_EMAIL}}</itunes:email></itunes:owner>
+<itunes:explicit>false</itunes:explicit><itunes:type>episodic</itunes:type><itunes:category text="Technology"/>
+<itunes:image href="https://ratcast.example.test/media/tone-show/cover.png"/>
+<item><title>Episode one</title><description>A tone.</description>
+<guid isPermaLink="false">tone-show-ep-1</guid><pubDate>Sun, 06 Dec 2026 17:00:00 GMT</pubDate>
+<enclosure url="https://ratcast.example.test/media/tone-show/ep%201/audio.mp3" length="120000" type="audio/mpeg"/>
+<podcast:chapters url="https://ratcast.example.test/media/tone-show/episode/chapters.json" type="application/json+chapters"/>
+<link>https://video.example.test/?id=one&amp;list=two</link>
+<podcast:transcript url="https://ratcast.example.test/media/tone-show/episode/words.srt" type="application/x-subrip" language="en"/>
+<podcast:transcript url="https://ratcast.example.test/media/tone-show/episode/words.vtt" type="text/vtt" language="en"/>
+<podcast:person group="cast" role="guest" href="https://guest.example.test/">Guest &amp; Friend</podcast:person>
+<podcast:person group="cast" role="host" img="https://host.example.test/avatar.png">Host</podcast:person>
+<podcast:episode>2</podcast:episode><itunes:episode>2</itunes:episode>
+<podcast:season>1</podcast:season><itunes:season>1</itunes:season>
+<itunes:duration>30</itunes:duration><itunes:explicit>false</itunes:explicit><itunes:episodeType>full</itunes:episodeType></item>
+</channel></rss>

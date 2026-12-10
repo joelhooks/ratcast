@@ -1,0 +1,30 @@
+{
+  "name": "@ratcast/infra",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "effect-tsrs diagnostics --project tsconfig.json --strict --type-check",
+    "check": "pnpm run typecheck",
+    "test": "vitest run",
+    "plan": "node src/alchemy-guard.ts plan",
+    "deploy": "node src/alchemy-guard.ts deploy",
+    "destroy": "node src/alchemy-guard.ts destroy",
+    "operator-secret": "node src/operator-secret.ts",
+    "stats-key": "node src/stats-key.ts"
+  },
+  "dependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.87",
+    "@alchemy.run/domain": "2.0.0-beta.87",
+    "@effect/platform-node": "4.2.0",
+    "@ratcast/worker": "workspace:*",
+    "alchemy": "2.0.0-beta.87",
+    "effect": "4.2.0"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.2.0",
+    "@types/node": "24.19.4",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}
