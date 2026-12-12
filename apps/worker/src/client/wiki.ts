@@ -11,63 +11,6 @@ const state = Schema.fromJsonString(
   Schema.Record(Schema.String, Schema.Unknown)
 );
 
-const connectDocument = Effect.acquireRelease(
-  Effect.sync(() => {
-    const events = new AbortController();
-    const { signal } = events;
-    document.addEventListener(
-      "play",
-      (event) => {
-        for (const player of document.querySelectorAll<HTMLMediaElement>(
-          "audio,video"
-        )) {
-          if (player !== event.target && !player.paused) {
-            player.pause();
-          }
-        }
-      },
-      { capture: true, signal }
-    );
-    document.addEventListener(
-      "keydown",
-      (event) => {
-        const { target } = event;
-
-        if (
-          event.key !== "/" ||
-          event.ctrlKey ||
-          event.metaKey ||
-          event.altKey ||
-          !(target instanceof HTMLElement) ||
-          target.isContentEditable ||
-          target.closest("input,textarea,select")
-        ) {
-          return;
-        }
-
-        event.preventDefault();
-
-        const input = document.querySelector<HTMLInputElement>(
-          'input[type="search"]'
-        );
-
-        if (input) {
-          input.focus();
-        } else {
-          location.assign("/search#q");
-        }
-      },
-      { signal }
-    );
-
-    return events;
-  }),
-  (events) =>
-    Effect.sync(() => {
-      events.abort();
-    })
-);
-
 const hydrate = Effect.gen(function* hydrate() {
   const container = document.querySelector<HTMLDivElement>("#reader");
   const payload = document.querySelector("#reader-state");
@@ -75,8 +18,6 @@ const hydrate = Effect.gen(function* hydrate() {
   if (!container || !payload) {
     return yield* Effect.void;
   }
-
-  yield* connectDocument;
 
   const snapshot = yield* Schema.decodeEffect(state)(payload.textContent ?? "");
   const props = yield* HtmlHydrate.decodeProps(app, snapshot);

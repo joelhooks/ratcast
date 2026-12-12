@@ -4,9 +4,11 @@ import { Stage } from "alchemy/Stage";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
+import * as HttpResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 
 import { RatcastApp, ratcastLayer } from "./App.ts";
 import { operatorTokenConfig, operatorTokenName } from "./OperatorToken.ts";
@@ -15,6 +17,7 @@ import { ProdNames } from "./ProdNames.ts";
 import { R2ReleaseObjects } from "./R2ReleaseObjects.ts";
 import { ReaderCode, readerCodeFrom } from "./ReaderCode.ts";
 import { showPageEnv } from "./ShowPageConfig.ts";
+import { ReaderVersion } from "./StaticReader.ts";
 import { statsKeyName } from "./stats/Record.ts";
 
 export const reconcileCron = "* * * * *";
@@ -53,8 +56,10 @@ export default class RatcastWorker extends Cloudflare.Worker<RatcastWorker>()(
 
     const names = yield* ProdNames;
 
-    if (names?.showPage !== undefined && (stage === prodStage || dev)) {
-      env[showPageEnv] = JSON.stringify(names.showPage);
+    const showPage = stage === prodStage || dev ? names?.showPage : undefined;
+
+    if (showPage) {
+      env[showPageEnv] = JSON.stringify(showPage);
     }
 
     const enableCode = yield* Config.Boolean("RATCAST_CODE_MODE").pipe(
@@ -77,18 +82,28 @@ export default class RatcastWorker extends Cloudflare.Worker<RatcastWorker>()(
         }
       : env;
 
-    const player =
-      names?.showPage && (stage === prodStage || dev)
-        ? { assets: new URL("../dist/player", import.meta.url).pathname }
-        : {};
+    const base = { env: bindings, main: import.meta.url };
 
-    const props = { env: bindings, main: import.meta.url, ...player };
+    const props = showPage
+      ? { ...base, assets: new URL("../dist/player", import.meta.url).pathname }
+      : base;
 
     if (stage !== prodStage || names === null) {
       return props;
     }
 
-    const named = { ...props, name: names.workerName };
+    const named = showPage
+      ? {
+          ...props,
+          name: names.workerName,
+          cache: { enabled: true },
+          env: {
+            ...bindings,
+            RATCAST_VERSION:
+              Cloudflare.Workers.VersionMetadata("RATCAST_VERSION"),
+          },
+        }
+      : { ...props, name: names.workerName };
 
     if (names.domain === undefined) {
       return named;
@@ -105,11 +120,21 @@ export default class RatcastWorker extends Cloudflare.Worker<RatcastWorker>()(
     const bindings = yield* Cloudflare.WorkerEnvironment;
     const code = readerCodeFrom(bindings);
 
-    const app = yield* RatcastApp.pipe(Effect.provideService(ReaderCode, code));
+    const metadata = Schema.decodeUnknownOption(
+      Schema.Struct({ id: Schema.NonEmptyString })
+    )(bindings.RATCAST_VERSION);
+
+    const version = Option.getOrUndefined(metadata)?.id;
+
+    const app = yield* RatcastApp.pipe(
+      Effect.provideService(ReaderCode, code),
+      Effect.provideService(ReaderVersion, version)
+    );
 
     yield* Cloudflare.Workers.cron(reconcileCron, () =>
       Effect.all(
         [
+          app.refreshReader(),
           app.reconcile().pipe(
             Effect.tap((report) => Effect.logInfo("ratcast reconcile", report)),
             Effect.catchCause((cause) =>
@@ -127,7 +152,25 @@ export default class RatcastWorker extends Cloudflare.Worker<RatcastWorker>()(
       )
     );
 
-    return { fetch: app.serve() };
+    const fetch = app
+      .serve()
+      .pipe(
+        Effect.map((response) =>
+          version === undefined ||
+          response.headers["x-ratcast-cache"] === "static"
+            ? response
+            : HttpResponse.setHeader(
+                response,
+                "cache-control",
+                response.headers["content-type"]?.startsWith("text/html") ===
+                  true
+                  ? "private, no-store, no-transform"
+                  : "private, no-store"
+              )
+        )
+      );
+
+    return { fetch };
   }).pipe(
     Effect.provide(
       Layer.mergeAll(

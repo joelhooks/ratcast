@@ -31,6 +31,7 @@ export const RecordingSchema = Schema.Struct({
     Schema.Struct({
       playback: Schema.String,
       poster: Schema.String,
+      preview: optionalText,
       uploadedAt: Schema.Finite,
       captions: optionalText,
     })

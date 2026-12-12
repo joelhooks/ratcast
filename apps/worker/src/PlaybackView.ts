@@ -106,7 +106,7 @@ const screen = (h: View, record: Recording, language: string, model: State) => {
               playsinline: "",
               preload: "none",
               crossorigin: "anonymous",
-              poster: watch.poster,
+              poster: watch.preview ?? watch.poster,
               "aria-label": record.title,
               slot: "media",
               tabindex: "-1",
@@ -201,6 +201,12 @@ export const player = (
 
   const episodeLabel = record.watch ? "Watch episode" : "Episode";
 
+  const subtitles = transcript
+    ? []
+    : record.transcripts.filter(
+        ({ title, url }) => title.endsWith(" · SRT") || url.endsWith(".srt")
+      );
+
   const external =
     record.video !== undefined &&
     (youtube(record.video)
@@ -215,14 +221,14 @@ export const player = (
     })
     .children(
       hosted && screen(h, record, language, model),
-      audio(h, record, hosted && model.mounted && model.surface !== "Audio"),
+      audio(h, record, hosted && model.surface !== "Audio"),
       h.div.class("links").children(
         hosted &&
           h.button
             .attrs({
               type: "button",
               class: "mode",
-              hidden: model.mounted ? undefined : "",
+              disabled: model.mounted ? undefined : "",
             })
             .on("click", Message.ClickedMode())
             .children(model.surface === "Audio" ? "Watch video" : "Audio only"),
@@ -235,7 +241,13 @@ export const player = (
             "reader",
             model.position
           ),
-        link(h, record.audio, "Download audio")
+        link(h, record.audio, "Download audio"),
+        subtitles.map(({ url, title }) =>
+          h.a
+            .key(url)
+            .attrs({ href: url, download: `${record.id}.srt` })
+            .children(subtitles.length === 1 ? "Download SRT" : title)
+        )
       ),
       h.p.attrs({ class: "meta", role: "status" }).children(model.notice)
     );

@@ -573,5 +573,10 @@ export const RatcastApp = Effect.gen(function* makeRatcastApp() {
       )
     );
 
-  return { reconcile, serve, rollupStats: stats.rollup };
+  return {
+    reconcile,
+    serve,
+    rollupStats: stats.rollup,
+    refreshReader: reader.refresh,
+  };
 });

@@ -47,11 +47,14 @@ export const resolveVideo = (
         return Option.none();
       }
 
+      const frame = Math.min(12, Math.floor(video.duration / 2));
+
       return VideoSource.match(video.source, {
         Mux: ({ playbackId, uploadedAt }) =>
           Option.some({
             playback: `https://stream.mux.com/${playbackId}.m3u8`,
-            poster: `https://image.mux.com/${playbackId}/thumbnail.jpg?time=${Math.min(12, Math.floor(video.duration / 2))}&width=1280`,
+            poster: `https://image.mux.com/${playbackId}/thumbnail.jpg?time=${frame}&width=1280`,
+            preview: `https://image.mux.com/${playbackId}/thumbnail.webp?time=${frame}&width=960`,
             uploadedAt,
           }),
         Hls: ({ playback, poster, uploadedAt }) =>

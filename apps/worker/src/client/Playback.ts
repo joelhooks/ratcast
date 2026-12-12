@@ -6,6 +6,7 @@ import type Hls from "hls.js";
 
 import type { ReaderEvent } from "../ReaderModel.ts";
 import { Intent, Message, Request } from "../ReaderModel.ts";
+import { pairCaptions } from "./Captions.ts";
 
 const playback = (root: HTMLElement, emit: (message: ReaderEvent) => void) => {
   const audio = root.querySelector("audio");
@@ -241,6 +242,26 @@ const playback = (root: HTMLElement, emit: (message: ReaderEvent) => void) => {
 
   if (video) {
     listen(video);
+    const subtitles = video.querySelector("track");
+    subtitles?.addEventListener(
+      "load",
+      () => {
+        const { track } = subtitles;
+        const cues = [...(track.cues ?? [])];
+
+        if (
+          typeof VTTCue !== "undefined" &&
+          cues.every((cue) => cue instanceof VTTCue)
+        ) {
+          for (const [first, second] of pairCaptions(cues)) {
+            track.removeCue(second);
+            first.text += `\n${second.text}`;
+            first.endTime = second.endTime;
+          }
+        }
+      },
+      options
+    );
   }
 
   surface();

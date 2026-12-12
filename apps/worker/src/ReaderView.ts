@@ -78,6 +78,7 @@ const header = (h: View, props: Props) => {
     h.a.attrs({ href: "/", "aria-label": "Home" }).children(
       h.img.attrs({
         src: props.cover,
+        fetchpriority: home ? undefined : "low",
         width: "108",
         height: "108",
         alt: "",
@@ -218,7 +219,8 @@ const compact = (
   h: View,
   record: Recording,
   entry: Entry | undefined,
-  guests: readonly Entry[]
+  guests: readonly Entry[],
+  eager: boolean
 ) => {
   const path = `/episodes/${record.id}`;
 
@@ -241,7 +243,7 @@ const compact = (
               width: "88",
               height: "88",
               alt: "",
-              loading: "lazy",
+              loading: eager ? undefined : "lazy",
               decoding: "async",
             }),
           record.title
@@ -310,8 +312,8 @@ const main = (h: View, props: Props, model: State, attach?: PlaybackMount) => {
         h.p.class("question").children(link(h, featured.url, featured.title)),
       h.section(
         h.h2("Episodes"),
-        page.recordings.map((r) =>
-          compact(h, r, entries.get(r.id), props.guests[r.id] ?? [])
+        page.recordings.map((r, index) =>
+          compact(h, r, entries.get(r.id), props.guests[r.id] ?? [], index < 2)
         )
       )
     );

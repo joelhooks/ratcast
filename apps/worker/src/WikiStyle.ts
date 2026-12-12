@@ -61,15 +61,25 @@ article .links{margin-top:.5rem}
 audio{display:block;width:100%;height:2.4rem;margin:.65rem 0;max-width:32rem}
 .player{position:sticky;top:0;z-index:1;background:var(--paper);padding:.25em 0 .65em;border-bottom:1px solid var(--rule)}
 .player audio{max-width:none}
+.player media-controller[audio] audio{height:42px;margin:0}
+@media(max-width:38rem){.player media-controller[audio] audio{height:58px}}
 .player p:empty{display:none}
 .player [hidden]{display:none}
 .player:has(.screen:not([hidden])){position:static}
 .screen{position:relative;margin:.4rem 0 .75rem;background:#000}
 .screen video{display:block;width:100%;aspect-ratio:16/9}
+.screen video::cue{font-family:system-ui,sans-serif;font-size:clamp(14px,3vw,22px);background-color:#000d;color:#fff}
+.screen video:fullscreen::cue,media-controller:fullscreen video::cue{font-size:clamp(16px,4.5vmin,48px)}
+.screen .started:has(media-captions-button[aria-checked=true]){display:flex;flex-direction:column;aspect-ratio:auto}
+.screen .started:has(media-captions-button[aria-checked=true]) video{height:auto;min-height:0;flex:1 1 auto}
+.screen .started:has(media-captions-button[aria-checked=true])::part(vertical-layer){position:relative;flex:none}
+.screen media-control-bar:has(media-captions-button[aria-checked=true]){opacity:1}
 .play,.play:visited{display:grid;place-items:center;position:absolute;inset:0;z-index:1;color:white}
 .play svg{box-sizing:content-box;padding:1rem;border-radius:50%;background:#000c}
 .play:hover svg,.play:focus-visible svg{background:var(--accent);color:var(--paper)}
 button.mode{padding:0;background:transparent;border:none;color:var(--link);text-decoration:underline;text-underline-offset:.18em}
+button.mode:disabled{visibility:hidden}
+@media(scripting:none){.player media-controller[audio][hidden]{display:block}button.mode:disabled{display:none}}
 button.mode:hover{color:var(--accent)}
 .notes{white-space:pre-line}
 .timed{display:grid;grid-template-columns:8ch 1fr;gap:.65rem;align-items:baseline;scroll-margin-block:10rem 3rem}

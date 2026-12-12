@@ -111,7 +111,7 @@ pnpm ratcast upload-reader my-show proposed.json
 curl -fsS "$RATCAST_URL/episodes/first.json"
 ```
 
-Keep the accepted file as your next `reader.json`. Visit `/episodes/first?t=10`, press play, then switch to audio. Any published WebVTT track provides captions. The Worker checks the show and episode GUIDs, audio URL and duration within one second. An incompatible recording loses its video automatically. This leaves the RSS feed, enclosure URLs and publication dates unchanged.
+Keep the accepted file as your next `reader.json`. Visit `/episodes/first?t=10`, press play, then switch to audio. Publish the reviewed SRT and its matching WebVTT conversion together. The episode links to the original SRT and the player loads WebVTT on demand. It pairs brief adjacent replies for readability and keeps the source files intact. The Worker checks the show and episode GUIDs, audio URL and duration within one second. An incompatible recording loses its video automatically. This leaves the RSS feed, enclosure URLs and publication dates unchanged.
 
 ### Your own HLS
 
@@ -134,7 +134,11 @@ The server renders a watch page with a poster, playable source, captions when av
 
 ## Public wiki
 
-[Effect UI](apps/worker/src/ReaderView.ts) renders the entire reader on the Worker. The browser hydrates that same component from the serialized page and model. The [playback adapter](apps/worker/src/client/Playback.ts) connects its messages to the media elements. Titles, episode notes, chapters, transcripts and ordinary links work with JavaScript off.
+[Effect UI](apps/worker/src/ReaderView.ts) renders the entire reader on the Worker. Only pages with a dedicated player hydrate that same component in the browser. On the homepage, opening Listen loads Media Chrome. The [playback adapter](apps/worker/src/client/Playback.ts) connects its messages to the media elements. Titles, episode notes, chapters, transcripts and ordinary links work with JavaScript off.
+
+With `homeShow` enabled in production, the [static reader](apps/worker/src/StaticReader.ts) stores HTML, Markdown, JSON, discovery files and thumbnails in a single compressed R2 object. Each minute the scheduled Worker checks the committed generation, companion ETag and Worker version. A change triggers a rebuild. A companion upload also requests a rebuild immediately. The Worker swaps the complete object, then purges the public reader cache by tag. Cloudflare can serve subsequent hits without running the Worker. Search, editing, feed and media requests stay live.
+
+Check `curl -sSI "$RATCAST_URL/"` for `x-ratcast-cache: static` and repeat a GET to check `cf-cache-status`. A new Worker can render requests directly until its first snapshot is ready. Allow for the one-minute rebuild interval and a minute of browser caching before verifying an update. If a purge fails, shared entries expire after five minutes with a one-minute revalidation window.
 
 Run `pnpm build:reader` after editing the client. Install, demo, plan and deploy run this step automatically. The Worker serves its own bundles, loading controls on pages with media and HLS.js only when a video needs it.
 
@@ -163,7 +167,7 @@ Each result has a release generation, total, offset, next offset and hits. Pass 
 
 ### Add reviewed notes
 
-An operator can replace the wiki companion with `pnpm ratcast upload-reader my-show ./reader.json`. This makes the matching notes public immediately. The CLI checks the file against [the schema](packages/reader/src/data/Companion.ts), limits it to 4 MiB and verifies the upload digest. Keep the prior file for rollback. The upload leaves the feed, release generation and enclosure URLs unchanged.
+An operator can replace the wiki companion with `pnpm ratcast upload-reader my-show ./reader.json`. This starts a rebuild of the matching public pages. The CLI checks the file against [the schema](packages/reader/src/data/Companion.ts), limits it to 4 MiB and verifies the upload digest. Keep the prior file for rollback. The upload leaves the feed, release generation and enclosure URLs unchanged.
 
 Match the slug and podcast GUID. Each entry needs the public episode ID, GUID, audio URL, chapter and WebVTT keys, guest, role, summary, chapters, timed passages, quotes, interests and references. A replacement recording or changed track invalidates its old notes. An empty episodes array clears the annotations. An optional square 320 px JPEG can accompany the original cover key for display in the reader. Each episode may include a `thumbnail` data URL with a 192 px square lossy WebP portrait (single VP8 chunk, up to 65,536 characters). Matching portraits appear beside the linked title on the homepage.
 

@@ -10,12 +10,6 @@ import { wikiStyle } from "./WikiStyle.ts";
 
 export { readerScript } from "./WikiClient.ts";
 
-interface PublicTool {
-  readonly name: string;
-  readonly description: string;
-  readonly inputSchema: unknown;
-}
-
 const escape = (value: string) =>
   value
     .replaceAll("&", "&amp;")
@@ -287,19 +281,55 @@ const titleFor = (library: Library, page: Page) => {
   return `${page.title} | ${library.title}`;
 };
 
+const episodeList = (library: Library) => {
+  const featured = library.pages.find(
+    (p) => p.kind === "interest" && entriesIn(p, "Highlights").length >= 2
+  );
+
+  const guests = Object.fromEntries(
+    library.pages.flatMap((item) => {
+      const [record] = item.recordings;
+
+      return item.kind === "episode" && record
+        ? [[record.id, entriesIn(item, "Guests")]]
+        : [];
+    })
+  );
+
+  return {
+    guests,
+    featured:
+      featured !== undefined && featured.description !== ""
+        ? { url: featured.url, title: featured.description }
+        : undefined,
+  };
+};
+
 const reader = readerPage();
+
+export type RenderConfig = typeof ShowPageConfig.Type & {
+  readonly revision?: string | undefined;
+};
+
+const posterHint = (watch: Recording["watch"]) =>
+  watch
+    ? `<link rel="preload" as="image" href="${escape(watch.preview ?? watch.poster)}" fetchpriority="high">`
+    : "";
 
 export const renderHtml = Effect.fn("Reader.renderHtml")(function* renderHtml(
   library: Library,
   page: Page,
-  config: typeof ShowPageConfig.Type,
-  tools: readonly PublicTool[]
+  config: RenderConfig
 ) {
   const title = escape(titleFor(library, page));
   const canonical = escape(canonicalUrl(page));
   const episode = page.kind === "episode" ? page.recordings[0] : undefined;
   const watch = episode?.watch;
   const cover = escape(watch?.poster ?? library.cover);
+
+  const icon =
+    library.thumbnail === undefined ? library.cover : "/cover-320.jpg";
+
   const imageAlt = watch ? title : `${escape(library.title)} cover`;
   const prose = summary(library, page);
   const description = escape(excerpt(prose));
@@ -312,25 +342,13 @@ export const renderHtml = Effect.fn("Reader.renderHtml")(function* renderHtml(
     "\\u003c"
   );
 
+  const revision =
+    config.revision === undefined
+      ? ""
+      : `?v=${encodeURIComponent(config.revision)}`;
+
   const home = page.kind === "show";
-
-  const featured = home
-    ? library.pages.find(
-        (p) => p.kind === "interest" && entriesIn(p, "Highlights").length >= 2
-      )
-    : undefined;
-
-  const guests = home
-    ? Object.fromEntries(
-        library.pages.flatMap((item) => {
-          const [record] = item.recordings;
-
-          return item.kind === "episode" && record
-            ? [[record.id, entriesIn(item, "Guests")]]
-            : [];
-        })
-      )
-    : {};
+  const hydrate = !home && page.recordings.length > 0;
 
   const rendered = yield* HtmlServer.renderToHtml(
     reader,
@@ -338,37 +356,29 @@ export const renderHtml = Effect.fn("Reader.renderHtml")(function* renderHtml(
       title: library.title,
       author: library.author,
       language: library.language,
-      cover: library.thumbnail === undefined ? library.cover : "/cover-320.jpg",
+      cover: icon,
       rss: library.rss,
       md: alt(page, "md"),
       json: alt(page, "json"),
       listen: config.listenLinks ?? [],
-      guests,
-      featured:
-        featured !== undefined && featured.description !== ""
-          ? { url: featured.url, title: featured.description }
-          : undefined,
+      ...(home ? episodeList(library) : { guests: {} }),
       sourceRepo: config.sourceRepo,
       page,
     },
-    { includeProps: true }
+    { includeProps: hydrate, static: true }
   );
-
-  const catalog = tools.map(({ name, description: help, inputSchema }) => ({
-    name,
-    description: help,
-    inputSchema,
-  }));
 
   return `<!doctype html>
 <html lang="${escape(library.language)}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+${posterHint(watch)}
+${hydrate ? '<link rel="modulepreload" href="/controls.js" fetchpriority="low">' : ""}
 <title>${title}</title>
 <meta name="description" content="${description}">
 <link rel="canonical" href="${canonical}">
-<link rel="icon" href="${library.thumbnail === undefined ? escape(library.cover) : "/cover-320.jpg"}">
+<link rel="icon" href="${escape(icon)}">
 ${page.kind === "search" ? '<meta name="robots" content="noindex,follow">' : '<meta name="robots" content="max-image-preview:large,max-video-preview:-1,max-snippet:-1">'}
 <link rel="alternate" type="${feedContentType}" href="${rss}" title="${escape(library.title)}">
 <link rel="alternate" type="text/markdown" href="${md}">
@@ -394,13 +404,13 @@ ${
 <meta name="twitter:image:alt" content="${imageAlt}">
 ${config.appleId === undefined ? "" : `<meta name="apple-itunes-app" content="app-id=${escape(config.appleId)}">`}
 <script type="application/ld+json">${schema}</script>
-<script type="module" src="/reader.js" data-tools="${escape(JSON.stringify(catalog))}"></script>
-<script type="module" src="/wiki.js"></script>
+<script type="module" async src="/reader.js${revision}"></script>
+${hydrate ? `<script type="module" src="/wiki.js${revision}"></script>` : ""}
 <style>${wikiStyle}</style>
 </head>
 <body>
 <div id="reader">${rendered.html}</div>
-<script id="reader-state" type="application/json">${HtmlServer.serializeState(rendered.state)}</script>
+${hydrate ? `<script id="reader-state" type="application/json">${HtmlServer.serializeState(rendered.state)}</script>` : ""}
 </body>
 </html>`;
 });

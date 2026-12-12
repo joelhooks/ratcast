@@ -8,7 +8,7 @@ import { Locator } from "effect/ui/testing";
 import { AttachPlayer } from "../src/client/Playback.ts";
 import { Message, Intent } from "../src/ReaderModel.ts";
 import { readerPage } from "../src/ReaderView.ts";
-import { renderHtml, renderMarkdown } from "../src/WikiReader.ts";
+import { readerScript, renderHtml, renderMarkdown } from "../src/WikiReader.ts";
 
 const origin = "https://podcast.example.test";
 
@@ -42,6 +42,7 @@ const episode: Page = {
       audio: `${origin}/media/studio/testing.mp3`,
       video: "https://www.youtube.com/watch?v=abc",
       transcripts: [
+        { title: "en · SRT", url: `${origin}/media/studio/testing.srt` },
         { title: "English", url: `${origin}/media/studio/testing.vtt` },
       ],
     },
@@ -66,14 +67,7 @@ const episode: Page = {
   ],
 };
 
-const render = (page: Page) =>
-  renderHtml(library, page, config, [
-    {
-      name: "find",
-      description: 'Find "passages" & <topics>',
-      inputSchema: { type: "object" },
-    },
-  ]);
+const render = (page: Page) => renderHtml(library, page, config);
 
 it.effect(
   "episode links retain positions while all page representations share the clean URL",
@@ -90,8 +84,10 @@ it.effect(
       expect(html).toContain('"@type":"PodcastEpisode"');
       expect(html).toContain('"startOffset":67,"endOffset":112');
       expect(html).not.toContain("<script>");
-      expect(html).toContain('src="/reader.js" data-tools="');
-      expect(html).toContain("&amp; &lt;topics&gt;");
+      expect(html).toContain('src="/reader.js"');
+      expect(html).not.toContain("data-tools");
+      expect(readerScript).toContain('"name":"search"');
+      expect(readerScript).toContain("context.registerTool");
       const markdown = renderMarkdown(library, episode);
       expect(markdown).toContain(`[1:07](<${url}?t=67>) A second idea`);
       expect(markdown).not.toContain("<script>");
@@ -115,6 +111,8 @@ it.effect(
 
       expect(guest).toContain('"@type":"Person"');
       expect(guest).toContain("Listen to A Guest");
+      expect(guest).not.toContain("reader-state");
+      expect(guest).not.toContain("/wiki.js");
 
       const transcript = yield* render({
         ...episode,
@@ -137,6 +135,8 @@ it.effect(
       });
 
       expect(search).toContain('content="noindex,follow"');
+      expect(search).not.toContain("reader-state");
+      expect(search).not.toContain("/wiki.js");
       expect(search).toContain('value="&quot;&amp;&lt;"');
       expect(search).toContain(
         'href="https://podcast.example.test/search.md?q=%22%26%3C"'
@@ -158,15 +158,19 @@ it.effect(
 
       expect(yield* render(show)).not.toContain("thumbnail.webp");
 
-      const recordings = episode.recordings.map((record) => ({
-        ...record,
-        thumbnail: `${url}/thumbnail.webp`,
-      }));
+      const recordings = episode.recordings.flatMap((record) =>
+        ["testing", "second", "third"].map((id) => ({
+          ...record,
+          id,
+          thumbnail: `${origin}/episodes/${id}/thumbnail.webp`,
+        }))
+      );
 
       const html = yield* render({ ...show, recordings });
       expect(html).toContain(
-        `<a href="/episodes/testing"><img src="${url}/thumbnail.webp" width="88" height="88" alt loading="lazy" decoding="async">The recording</a>`
+        `<a href="/episodes/testing"><img src="${url}/thumbnail.webp" width="88" height="88" alt decoding="async">The recording</a>`
       );
+      expect(html.match(/loading="lazy"/gu)).toHaveLength(1);
     })
 );
 
@@ -184,6 +188,33 @@ const hosted: Page = {
 };
 
 it.effect(
+  "uses a lightweight player poster while keeping the original social card",
+  () =>
+    Effect.gen(function* preview() {
+      const image = `${origin}/preview.webp`;
+
+      const html = yield* renderHtml(
+        library,
+        {
+          ...hosted,
+          recordings: hosted.recordings.map((record) => ({
+            ...record,
+            watch: { ...watch, preview: image },
+          })),
+        },
+        { ...config, revision: "release-2" }
+      );
+
+      expect(html).toContain(`poster="${image}"`);
+      expect(html).toContain(`as="image" href="${image}"`);
+      expect(html).toContain(
+        'property="og:image" content="https://image.example.test/testing.jpg?time=2&amp;width=1280"'
+      );
+      expect(html).toContain('src="/wiki.js?v=release-2"');
+    })
+);
+
+it.effect(
   "the hosted player and chapter metadata describe the same watch page",
   () =>
     Effect.gen(function* videoSchema() {
@@ -194,6 +225,12 @@ it.effect(
       expect(html).toContain("<media-fullscreen-button");
       expect(html).toContain("<media-time-range");
       expect(html).toContain('id="reader-state"');
+      expect(html).toContain('src="/wiki.js"');
+      expect(html).toContain('rel="modulepreload" href="/controls.js"');
+      expect(html).toContain(
+        'rel="preload" as="image" href="https://image.example.test/testing.jpg?time=2&amp;width=1280" fetchpriority="high"'
+      );
+      expect(html).toContain('download="testing.srt"');
       expect(html).toContain('<video playsinline preload="none"');
       expect(html).toContain(`<source src="${watch.playback}"`);
       expect(html).toContain(`<track kind="captions" src="${watch.captions}"`);
@@ -266,6 +303,11 @@ it.effect(
       expect(show).toContain("<summary>Listen</summary>");
       expect(show).not.toContain("<video");
       expect(show).not.toContain("VideoObject");
+      expect(show).toContain('src="/reader.js"');
+      expect(show).not.toContain("reader-state");
+      expect(show).not.toContain("/wiki.js");
+      expect(show).not.toContain("/controls.js");
+      expect(show).not.toContain("image.example.test");
     })
 );
 
@@ -285,6 +327,8 @@ it.effect(
 
       for (const html of [transcript, yield* render(episode)]) {
         expect(html).toContain("<audio controls");
+        expect(html).toContain('id="reader-state"');
+        expect(html).toContain('src="/wiki.js"');
         expect(html).not.toContain("<video");
         expect(html).not.toContain("VideoObject");
         expect(html).not.toContain('class="mode"');
@@ -298,12 +342,10 @@ it.effect(
     Effect.gen(function* sourceLink() {
       const sourceRepo = "https://github.com/example/podcast";
 
-      const html = yield* renderHtml(
-        library,
-        episode,
-        { ...config, sourceRepo },
-        []
-      );
+      const html = yield* renderHtml(library, episode, {
+        ...config,
+        sourceRepo,
+      });
 
       expect(html).toContain(`class="source" href="${sourceRepo}"`);
       expect(html).toContain("Host your own");

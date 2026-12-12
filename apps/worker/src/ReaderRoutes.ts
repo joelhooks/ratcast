@@ -1,3 +1,4 @@
+import * as Cloudflare from "@alchemy.run/cloudflare";
 import { Podcast } from "@ratcast/domain/Podcast/Podcast.aggregate";
 import { ShowSlug } from "@ratcast/domain/Podcast/Podcast.id";
 import {
@@ -29,7 +30,14 @@ import { PrivateObjects } from "./PrivateBucket.ts";
 import { protocol } from "./PublicProtocols.ts";
 import { ReaderCode } from "./ReaderCode.ts";
 import { showPageConfig } from "./ShowPageConfig.ts";
-import type { ShowPageConfig } from "./ShowPageConfig.ts";
+import {
+  ReaderVersion,
+  saveDocument,
+  staticReader,
+  staticResponse,
+} from "./StaticReader.ts";
+import type { Documents } from "./StaticReader.ts";
+import type { RenderConfig } from "./WikiReader.ts";
 import { readerScript, renderHtml, renderMarkdown } from "./WikiReader.ts";
 
 type Request = HttpServerRequest.HttpServerRequest;
@@ -194,15 +202,14 @@ const content = (
 };
 
 const render = Effect.fn("Reader.render")(function* render(
-  request: Request,
+  head: boolean,
   path: string,
-  url: URL,
+  accept: string,
+  queryText: string,
   library: Library,
-  config: typeof ShowPageConfig.Type,
+  config: RenderConfig,
   hasReader: boolean
 ) {
-  const head = request.method === "HEAD";
-
   const route =
     path === "/index.md" || path === "/index.json"
       ? "/"
@@ -216,14 +223,10 @@ const render = Effect.fn("Reader.render")(function* render(
 
   const page =
     base.kind === "search"
-      ? searchPage(
-          library,
-          base,
-          (url.searchParams.get("q") ?? "").trim().slice(0, 220)
-        )
+      ? searchPage(library, base, queryText.trim().slice(0, 220))
       : base;
 
-  const type = format(path, request.headers.accept ?? "");
+  const type = format(path, accept);
   const suffix = alternate(page);
   const query = page.kind === "search" ? new URL(page.url).search : "";
 
@@ -254,7 +257,7 @@ const render = Effect.fn("Reader.render")(function* render(
       return renderMarkdown(library, page);
     }
 
-    return yield* renderHtml(library, page, config, publicTools);
+    return yield* renderHtml(library, page, config);
   });
 
   return content(
@@ -266,6 +269,98 @@ const render = Effect.fn("Reader.render")(function* render(
     type !== html || !indexable(base)
   );
 });
+
+export const documentKey = (path: string, accept: string) => {
+  if (
+    discoveryPaths.has(path) ||
+    path === "/reader.js" ||
+    path === "/cover-320.jpg" ||
+    path.endsWith("/thumbnail.webp")
+  ) {
+    return path;
+  }
+
+  const type = format(path, accept);
+  const base = path === "/" ? "/index" : path.replace(variant, "");
+
+  return type === html ? path : base + (type === json ? ".json" : ".md");
+};
+
+export const buildDocuments = Effect.fn("Reader.buildDocuments")(
+  function* buildDocuments(
+    lib: Library,
+    notes: typeof Companion.Type | undefined,
+    config: RenderConfig,
+    code: boolean
+  ) {
+    const files: Record<string, Documents[string]> = {};
+
+    const image = (
+      path: string,
+      data: string | undefined,
+      type: "image/jpeg" | "image/webp"
+    ) => {
+      if (data !== undefined) {
+        const response = imageResponse(data, type, lib.generation, true);
+        files[path] = {
+          headers: { ...response.headers },
+          body: data.slice(data.indexOf(",") + 1),
+        };
+      }
+    };
+
+    image("/cover-320.jpg", lib.thumbnail, "image/jpeg");
+    files["/reader.js"] = yield* saveDocument(
+      content(lib, false, "text/javascript; charset=utf-8", readerScript)
+    );
+
+    for (const page of lib.pages) {
+      if (page.kind === "search") {
+        continue;
+      }
+
+      const [record] = page.recordings;
+
+      if (
+        page.kind === "episode" &&
+        record?.thumbnail === `${lib.origin + page.path}/thumbnail.webp`
+      ) {
+        image(
+          `${page.path}/thumbnail.webp`,
+          notes?.episodes.find((e) => e.id === record.id)?.thumbnail,
+          "image/webp"
+        );
+      }
+
+      for (const accept of [html, json, markdown]) {
+        const mime = accept.split(";")[0] ?? "";
+
+        const response = yield* render(
+          false,
+          page.path,
+          mime,
+          "",
+          lib,
+          config,
+          notes !== undefined
+        );
+
+        files[documentKey(page.path, mime)] = yield* saveDocument(response);
+      }
+    }
+
+    for (const path of discoveryPaths) {
+      const doc = yield* discovery(lib, path, code);
+      files[path] = yield* saveDocument(
+        content(lib, false, doc.type, doc.body)
+      );
+    }
+
+    return files;
+  }
+);
+
+const requestQuery = (url: URL) => url.searchParams.get("q") ?? "";
 
 const limitedText = (request: Request, max: number) =>
   Effect.gen(function* body() {
@@ -310,6 +405,62 @@ export const ReaderRoutes = Effect.gen(function* readerRoutes() {
   const podcasts = yield* Podcast;
   const { bucket } = yield* PrivateObjects;
   const code = yield* ReaderCode;
+
+  const version = yield* ReaderVersion;
+
+  const snapshot =
+    version !== undefined && Option.isSome(home)
+      ? staticReader(bucket, home.value.homeShow, version)
+      : undefined;
+
+  const refresh = Effect.fn("Reader.refresh")(
+    function* refresh() {
+      if (Option.isNone(home) || !snapshot) {
+        return;
+      }
+
+      const config = { ...home.value, revision: version };
+      const slug = config.homeShow;
+      const { manifest, live } = yield* podcasts.get(slug);
+
+      if (manifest === null || live === 0 || manifest.generation !== live) {
+        return;
+      }
+
+      const key = readerKey(slug);
+      const current = yield* Effect.tryPromise(() => bucket.head(key));
+      const revision = `${String(live)}-${current?.etag ?? "plain"}`;
+      yield* snapshot.publish(
+        revision,
+        Effect.gen(function* build() {
+          const source = current
+            ? yield* Effect.promise(() => bucket.get(key))
+            : null;
+
+          const notes =
+            source && source.etag === current?.etag
+              ? Option.getOrUndefined(
+                  decode(yield* Effect.promise(() => source.text()))
+                )
+              : undefined;
+
+          if (current && !notes) {
+            return yield* Effect.die("Reader inputs changed during build");
+          }
+
+          return yield* buildDocuments(
+            makeLibrary(manifest, notes),
+            notes,
+            config,
+            code !== undefined
+          );
+        })
+      );
+    },
+    Effect.catchCause((cause) =>
+      Effect.logError("Static reader refresh failed", cause)
+    )
+  );
 
   const upload = Effect.fn("Ratcast.uploadReader")(function* upload(
     request: Request,
@@ -378,6 +529,8 @@ export const ReaderRoutes = Effect.gen(function* readerRoutes() {
         customMetadata: { sha256: digest },
       })
     );
+
+    yield* Cloudflare.waitUntil(refresh());
 
     return Response.jsonUnsafe(
       { sha256: digest },
@@ -506,6 +659,32 @@ export const ReaderRoutes = Effect.gen(function* readerRoutes() {
     );
   });
 
+  const lookup = Effect.fn("Reader.lookup")(function* lookup(
+    request: Request,
+    path: string,
+    accept: string
+  ) {
+    if (
+      !snapshot ||
+      request.method === "POST" ||
+      path.replace(variant, "") === "/search"
+    ) {
+      return null;
+    }
+
+    const files = yield* snapshot.read();
+
+    return (
+      files &&
+      staticResponse(
+        files,
+        documentKey(path, accept),
+        request.method === "HEAD",
+        (request.headers["accept-encoding"] ?? "").includes("gzip")
+      )
+    );
+  });
+
   const serve = Effect.fn("Ratcast.reader")(function* serve(
     request: Request,
     path: string,
@@ -513,6 +692,15 @@ export const ReaderRoutes = Effect.gen(function* readerRoutes() {
   ) {
     if (Option.isNone(home)) {
       return absent;
+    }
+
+    const accept = request.headers.accept ?? "";
+    const head = request.method === "HEAD";
+
+    const hit = yield* lookup(request, path, accept);
+
+    if (hit) {
+      return hit;
     }
 
     const { homeShow } = home.value;
@@ -531,8 +719,6 @@ export const ReaderRoutes = Effect.gen(function* readerRoutes() {
     ) {
       return reject(403, "Origin refused.");
     }
-
-    const head = request.method === "HEAD";
 
     if (path === "/reader.js") {
       return content(
@@ -571,11 +757,12 @@ export const ReaderRoutes = Effect.gen(function* readerRoutes() {
 
     if (request.method !== "POST") {
       return yield* render(
-        request,
+        head,
         path,
-        url,
+        accept,
+        requestQuery(url),
         lib,
-        home.value,
+        { ...home.value, revision: version },
         companion !== null && companion !== undefined
       );
     }
@@ -583,5 +770,5 @@ export const ReaderRoutes = Effect.gen(function* readerRoutes() {
     return yield* post(request, lib, path);
   });
 
-  return { serve, upload };
+  return { serve, upload, refresh };
 });
