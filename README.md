@@ -102,7 +102,7 @@ pnpm ratcast video status "$UPLOAD_ID"
 pnpm ratcast video bind first "$UPLOAD_ID" --output proposed.json
 ```
 
-If the show already has notes or video, pass `--reader reader.json` with your current full companion to `bind`. It writes a new file and refuses to overwrite an existing path. For a video already on Mux, skip the upload and use `pnpm ratcast video bind first "$ASSET_ID" --asset --output proposed.json`. An existing asset must have a public playback ID. For resumable uploads, use Mux's uploader and the same `--asset` path.
+If the show already has notes or video, pass `--reader reader.json` with your current full companion to `bind`. It checks the other published video URLs against that file so a stale copy cannot silently revert another episode. It writes a new file and refuses to overwrite an existing path. For a video already on Mux, skip the upload and use `pnpm ratcast video bind first "$ASSET_ID" --asset --output proposed.json`. An existing asset must have a public playback ID. For resumable uploads, use Mux's uploader and the same `--asset` path.
 
 Review the proposed JSON. Check that speech lines up with the episode at the start, middle and end. Uploading this file replaces the live companion immediately. Save the previous version for rollback.
 

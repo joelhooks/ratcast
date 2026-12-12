@@ -74,7 +74,8 @@ if (recording) {
         const {default: Hls} = await import("/hls.js");
         if (media !== video) return;
         if (!Hls.isSupported()) return failed();
-        hls = new Hls({startPosition: position});
+        const separateCaptions = new URL(play.href).hostname === "stream.mux.com" && !!video.querySelector("track");
+        hls = new Hls({startPosition: position, renderTextTracksNatively: !separateCaptions});
         hls.on(Hls.Events.ERROR, (_, error) => {
           if (error.fatal && media === video) failed();
         });

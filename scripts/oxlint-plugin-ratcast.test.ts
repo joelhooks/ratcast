@@ -1,6 +1,7 @@
 import { RuleTester } from "oxlint/plugins-dev";
 import { describe, expect, it, test } from "vitest";
 
+import { taggedErrorNoMessageOnly } from "./oxlint-plugin-patterns.ts";
 import { domainImportAllowed, domainImports } from "./oxlint-plugin-ratcast.ts";
 
 const domainFile = "/repo/packages/domain/src/Podcast/Podcast.aggregate.ts";
@@ -72,3 +73,32 @@ tester.run("ratcast/domain-imports", domainImports, {
     },
   ],
 });
+
+tester.run(
+  "rat-stack-patterns/tagged-error-no-message-only",
+  taggedErrorNoMessageOnly,
+  {
+    valid: [
+      {
+        filename: workerFile,
+        code: 'import * as S from "effect/Schema"; class Missing extends S.TaggedError()("Missing", { episode: S.String }) {}',
+      },
+      {
+        filename: domainFile,
+        code: 'import { Schema as S } from "effect"; class Refused extends S.TaggedError()("Refused", { message: S.Literal("Refused") }) {}',
+      },
+    ],
+    invalid: [
+      {
+        filename: workerFile,
+        code: 'import * as S from "effect/Schema"; class Missing extends S.TaggedError()("Missing", { message: S.String }) {}',
+        errors: [{ messageId: "messageOnly" }],
+      },
+      {
+        filename: domainFile,
+        code: 'import { TaggedError as Failure, Struct, String } from "effect/Schema"; class Refused extends Failure()("Refused", Struct({ message: String })) {}',
+        errors: [{ messageId: "messageOnly" }],
+      },
+    ],
+  }
+);

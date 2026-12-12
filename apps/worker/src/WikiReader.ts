@@ -210,7 +210,7 @@ const screen = (record: Recording, language: string) => {
   const captions =
     watch.captions === undefined
       ? ""
-      : `<track kind="captions" src="${escape(watch.captions)}" srclang="${escape(language)}" label="${escape(language)}">`;
+      : `<track kind="captions" src="${escape(watch.captions)}" srclang="${escape(language)}" label="${language === "en" ? "English" : escape(language)}">`;
 
   return `<div class="screen">
 <video playsinline preload="none" crossorigin="anonymous" poster="${escape(watch.poster)}" aria-label="${escape(record.title)}"><source src="${escape(watch.playback)}" type="application/vnd.apple.mpegurl">${captions}</video>
@@ -377,6 +377,12 @@ const excerpt = (text: string) => {
 
   if (prose.length <= 165) {
     return prose;
+  }
+
+  const sentence = prose.lastIndexOf(". ", 164);
+
+  if (sentence >= 105) {
+    return prose.slice(0, sentence + 1);
   }
 
   const cut = prose.lastIndexOf(" ", 162);

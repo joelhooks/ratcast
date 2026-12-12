@@ -15,7 +15,12 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
-import { bindVideo, PublishedIndex, VideoMismatch } from "./bind-video.ts";
+import {
+  BindingProblem,
+  bindVideo,
+  PublishedIndex,
+  VideoMismatch,
+} from "./bind-video.ts";
 import { trimBase } from "./guid.ts";
 import { InvalidVideoResponse } from "./invalid-video-response.ts";
 import { VideoFileError } from "./video-file-error.ts";
@@ -343,7 +348,7 @@ const bind = Command.make(
   {
     episode: Argument.String("episode"),
     id: Argument.String("upload-or-asset-id"),
-    asset: Flag.Boolean("asset"),
+    asset: Flag.Boolean("asset").pipe(Flag.withDefault(false)),
     url: Flag.String("url").pipe(
       Flag.withFallbackConfig(Config.String("RATCAST_URL"))
     ),
@@ -367,7 +372,14 @@ const bind = Command.make(
     if (!VideoStatus.guards.Ready(status)) {
       yield* printStatus(status);
 
-      return yield* new VideoMismatch({ episode, reason: "video unavailable" });
+      return yield* new VideoMismatch({
+        episode,
+        reason: BindingProblem.cases.Unavailable.make({
+          status: VideoStatus.guards.Failed(status)
+            ? status.reason
+            : status._tag,
+        }),
+      });
     }
 
     const response = yield* HttpClient.get(`${trimBase(url)}/index.json`);

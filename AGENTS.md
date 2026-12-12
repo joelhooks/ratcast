@@ -17,3 +17,5 @@ Start at `/llms.txt` or `/mcp/public`. Search a short phrase, read a result and 
 ## Change the software
 
 Use the pinned Effect version and the existing Alchemy Domain model. Keep network calls in adapters outside deterministic aggregate decisions. Decode provider data with Schema, name service operations with `Effect.fn`, use typed errors and model exclusive phases as variants. Keep the HTML, Markdown, JSON and agent tools on the same release. Run `pnpm check` and `pnpm test`. The Worker tests use a local fault harness, so let them finish before deploying from the same checkout.
+
+For a worked example of [Devin Jameson’s Effect traits](https://github.com/devinjameson/effect-traits), trace [video binding](apps/cli/src/bind-video.ts). The adapter decodes responses, the command names each effectful step, and the binding logic uses `Option` for missing records. Branch on a typed reason such as `StaleVideo` to decide what to do next. Keep wording in the error getter. The lint rules catch free-form message-only errors and manual tag comparisons.

@@ -1,13 +1,17 @@
 import { NodeServices } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
+import { VideoSource } from "@ratcast/reader/Video";
 import { Command } from "effect/cli";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 
+import { BindingProblem, bindVideo, VideoMismatch } from "../src/bind-video.ts";
 import { mux, video, VideoHost } from "../src/video.ts";
 
 const testRuntime = (request: typeof fetch) =>
@@ -169,6 +173,16 @@ it.effect(
         );
       }
 
+      if (
+        (url instanceof Request ? url.url : String(url)).includes("/uploads/")
+      ) {
+        return Promise.resolve(
+          Response.json({
+            data: { status: "asset_created", asset_id: "privateAssetId" },
+          })
+        );
+      }
+
       return Promise.resolve(Response.json({ data: asset }));
     };
 
@@ -209,7 +223,7 @@ it.effect(
       );
       expect(yield* fs.exists(output)).toBe(false);
       recording.duration = 120;
-      yield* run(complete);
+      yield* run(complete.filter((flag) => flag !== "--asset"));
       const result = yield* fs.readFileString(output);
       expect(JSON.parse(result)).toMatchObject({
         ...current,
@@ -240,4 +254,43 @@ it.effect(
       )
     );
   }
+);
+
+it.effect(
+  "binding another episode cannot roll back an existing stream from a stale reader file",
+  () =>
+    Effect.gen(function* staleReader() {
+      const show = { slug: "talks", podcastGuid: "first-show" };
+      const audio = "https://podcast.example.test/episode.mp3";
+      const old = { id: "old", guid: "old-guid", audio, duration: 90 };
+      const next = { id: "next", guid: "second-guid", audio, duration: 90 };
+
+      const index = {
+        show: { ...show, hasReader: true },
+        recordings: [
+          {
+            ...old,
+            watch: { playback: "https://stream.mux.com/currentPlayback.m3u8" },
+          },
+          next,
+        ],
+      };
+
+      const source = VideoSource.cases.Mux.make({
+        playbackId: "priorPlayback",
+        uploadedAt: 1_704_067_200_000,
+      });
+
+      const reader = { ...show, episodes: [], videos: [{ ...old, source }] };
+
+      const result = yield* bindVideo(index, Option.some(reader), next.id, {
+        duration: 90,
+        source,
+      }).pipe(Effect.result);
+
+      const failure = Result.isFailure(result) && result.failure;
+      expect(Schema.is(VideoMismatch)(failure) && failure.reason).toEqual(
+        BindingProblem.cases.StaleVideo.make({ id: old.id })
+      );
+    })
 );

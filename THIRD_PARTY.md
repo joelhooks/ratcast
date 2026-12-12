@@ -68,7 +68,7 @@ SOFTWARE.
 
 ## Rat Stack
 
-The capability contracts, projections and sandbox support in `packages/capability` and the Worker Loader integration in `apps/worker/src/ReaderSandbox.ts` adapt Rat Stack revision `3556f248a05467596102a7ce20f5a352d9beaff8`. The same revision informed the public discovery documents and protocol adapters. See the [upstream MIT license](packages/capability/LICENSE).
+The capability contracts, projections and sandbox support in `packages/capability` and the Worker Loader integration in `apps/worker/src/ReaderSandbox.ts` adapt Rat Stack revision `3556f248a05467596102a7ce20f5a352d9beaff8`. The same revision informed the public discovery documents and protocol adapters. The tagged error lint rule in `scripts/oxlint-plugin-patterns.ts` adapts Rat Stack revision `9483e49427d0ed03f99e102c90ee98917fd3b74a`. See the [upstream MIT license](packages/capability/LICENSE).
 
 ## Browser playback
 
