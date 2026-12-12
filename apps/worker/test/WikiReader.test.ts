@@ -205,6 +205,9 @@ it.effect(
         { ...config, revision: "release-2" }
       );
 
+      expect(html).toContain(
+        `<img class="preview" alt src="${image}" fetchpriority="high" decoding="sync">`
+      );
       expect(html).toContain(`poster="${image}"`);
       expect(html).toContain(`as="image" href="${image}"`);
       expect(html).toContain(

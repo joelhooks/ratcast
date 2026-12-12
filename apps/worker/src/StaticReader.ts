@@ -75,11 +75,16 @@ export const staticResponse = (
   const type = file.headers["content-type"] ?? "";
   const image = type.startsWith("image/");
 
+  const freshness =
+    image || key === "/reader.js"
+      ? "public, max-age=300"
+      : file.headers["cache-control"];
+
   const base = {
     ...file.headers,
     "x-ratcast-cache": "static",
     "cache-tag": tag,
-    "cache-control": `${file.headers["cache-control"]}, s-maxage=300, stale-while-revalidate=60`,
+    "cache-control": `${freshness}, s-maxage=300, stale-while-revalidate=60`,
   };
 
   const varied = type.startsWith("text/html")

@@ -67,6 +67,7 @@ audio{display:block;width:100%;height:2.4rem;margin:.65rem 0;max-width:32rem}
 .player [hidden]{display:none}
 .player:has(.screen:not([hidden])){position:static}
 .screen{position:relative;margin:.4rem 0 .75rem;background:#000}
+.screen .preview{position:absolute;inset:0;z-index:1;width:100%;height:100%;object-fit:contain;pointer-events:none}
 .screen video{display:block;width:100%;aspect-ratio:16/9}
 .screen video::cue{font-family:system-ui,sans-serif;font-size:clamp(14px,3vw,22px);background-color:#000d;color:#fff}
 .screen video:fullscreen::cue,media-controller:fullscreen video::cue{font-size:clamp(16px,4.5vmin,48px)}

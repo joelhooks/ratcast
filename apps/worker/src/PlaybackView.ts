@@ -95,6 +95,14 @@ const screen = (h: View, record: Recording, language: string, model: State) => {
       hidden: model.surface === "Audio" ? "" : undefined,
     })
     .children(
+      h.img.attrs({
+        class: "preview",
+        alt: "",
+        hidden: playing ? "" : undefined,
+        src: watch.preview ?? watch.poster,
+        fetchpriority: "high",
+        decoding: "sync",
+      }),
       Controller(h)
         .attrs({
           class: playing ? "started" : "poster",
