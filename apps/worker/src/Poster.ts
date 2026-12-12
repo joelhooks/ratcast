@@ -63,12 +63,21 @@ export const posters = Effect.fn("Poster.forLibrary")(function* posters(
 
   const pairs = yield* Effect.all(jobs, { concurrency: 4 }).pipe(
     Effect.provide(FetchHttpClient.layer),
-    Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" })
+    Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" })
   );
 
-  return new Map(
+  const frames = new Map(
     pairs.flatMap(([url, data]) =>
       Option.isSome(data) ? [[url, data.value] as const] : []
     )
   );
+
+  if (frames.size < pairs.length) {
+    yield* Effect.logWarning(
+      "Using external poster fallback",
+      pairs.length - frames.size
+    );
+  }
+
+  return frames;
 });

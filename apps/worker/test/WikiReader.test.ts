@@ -458,7 +458,7 @@ it.effect(
 
       expect(requests).toHaveLength(1);
       expect(requests[0]?.url).toBe(mux.replace("width=960", "width=768"));
-      expect(requests[0]?.redirect).toBe("error");
+      expect(requests[0]?.redirect).toBe("manual");
 
       const files = yield* buildDocuments(
         lib,
