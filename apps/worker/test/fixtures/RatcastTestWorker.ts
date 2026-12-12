@@ -2,6 +2,7 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import { Podcast } from "@ratcast/domain/Podcast/Podcast.aggregate";
 import { PublishRetry } from "@ratcast/domain/Publishing/PublishRetry";
 import type { PublishRetryPolicy } from "@ratcast/domain/Publishing/PublishRetry";
+import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -13,6 +14,7 @@ import {
   operatorTokenName,
 } from "../../src/OperatorToken.ts";
 import { PrivateObjects } from "../../src/PrivateBucket.ts";
+import { showPageEnv } from "../../src/ShowPageConfig.ts";
 import { statsKeyConfig, statsKeyName } from "../../src/stats/Record.ts";
 import { Stats } from "../../src/stats/StatsBuffer.ts";
 import { StatsRoutes } from "./StatsRoutes.ts";
@@ -59,7 +61,12 @@ export default class RatcastTestWorker extends Cloudflare.Worker<RatcastTestWork
     const token = yield* operatorTokenConfig;
     const statsKey = yield* statsKeyConfig;
 
-    const env: Record<string, Redacted.Redacted> = {};
+    const page = yield* Config.option(Config.String(showPageEnv));
+    const env: Record<string, Redacted.Redacted | string> = {};
+
+    if (Option.isSome(page)) {
+      env[showPageEnv] = page.value;
+    }
 
     if (Option.isSome(token)) {
       env[operatorTokenName] = token.value;

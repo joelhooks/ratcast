@@ -25,8 +25,31 @@ export const ratcastStack = <Overrides = never>(
     readonly providerOverrides?: Layer.Layer<Overrides>;
     readonly state?: Layer.Layer<State, never, StackServices>;
   } = {}
-) =>
-  Alchemy.Stack(
+) => {
+  const {
+    workerName,
+    bucketName,
+    domain,
+    redirectHosts,
+    homeShow,
+    listenLinks,
+    appleId,
+    sourceRepo,
+  } = config;
+
+  const base = { workerName, bucketName };
+
+  const names =
+    domain === undefined
+      ? base
+      : { ...base, domain, redirectHosts: redirectHosts ?? [] };
+
+  const worker =
+    homeShow === undefined
+      ? names
+      : { ...names, showPage: { homeShow, listenLinks, appleId, sourceRepo } };
+
+  return Alchemy.Stack(
     "Ratcast",
     {
       providers: Layer.merge(
@@ -35,10 +58,6 @@ export const ratcastStack = <Overrides = never>(
       ),
       state: options.state ?? ratcastState(config),
     },
-    program.pipe(
-      Effect.provideService(ProdNames, {
-        workerName: config.workerName,
-        bucketName: config.bucketName,
-      })
-    )
+    program.pipe(Effect.provideService(ProdNames, worker))
   );
+};

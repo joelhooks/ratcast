@@ -84,6 +84,7 @@ const Bundle = Schema.fromJsonString(
     slug,
     title: text(255),
     notes: text(4000),
+    explicit: Schema.optional(Schema.Boolean),
     episode: positive,
     season: Schema.optional(positive),
     guest: person,
@@ -107,7 +108,25 @@ const Bundle = Schema.fromJsonString(
 export class ImportRefused extends Schema.TaggedError<
   ImportRefused,
   { readonly brand: unique symbol }
->()("ImportRefused", { message: Schema.String }) {}
+>()("ImportRefused", {
+  reason: Schema.Literals([
+    "media-size",
+    "bundle-path",
+    "audio-name",
+    "audio-integrity",
+    "episode-time",
+    "duplicate-episode",
+    "immutable-episode",
+    "media-integrity",
+    "show-slug",
+    "reader-size",
+    "reader-encoding",
+    "reader-schema",
+    "reader-show",
+    "backup",
+  ]),
+  message: Schema.String,
+}) {}
 
 export const bytesHash = Effect.fn("Ratcast.bytesHash")(function* bytesHash(
   bytes: Uint8Array
@@ -125,6 +144,7 @@ export const readUpload = Effect.fn("Ratcast.readUpload")(function* readUpload(
 
   if (stat.type !== "File" || stat.size <= 0n || stat.size > BigInt(maxBytes)) {
     return yield* new ImportRefused({
+      reason: "media-size",
       message: `${file}: expected a non-empty file under 100 MB; larger files need multipart upload.`,
     });
   }
@@ -143,6 +163,7 @@ const describe = Effect.fn("Ratcast.describeBundleMedia")(function* describe(
 
   if (yield* Effect.map(fs.realPath(file), (resolved) => resolved !== file)) {
     return yield* new ImportRefused({
+      reason: "bundle-path",
       message: `${name}: bundle media must be a regular file inside the bundle.`,
     });
   }
@@ -170,6 +191,7 @@ const readBundle = Effect.fn("Ratcast.readBundle")(function* readBundle(
 
   if (bundle.audio.file !== bundle.files.audio) {
     return yield* new ImportRefused({
+      reason: "audio-name",
       message: `${input}: audio file names disagree in metadata.json.`,
     });
   }
@@ -181,6 +203,7 @@ const readBundle = Effect.fn("Ratcast.readBundle")(function* readBundle(
     audio.length !== bundle.audio.bytes
   ) {
     return yield* new ImportRefused({
+      reason: "audio-integrity",
       message: `${input}: audio SHA-256 or byte length does not match metadata.json.`,
     });
   }
@@ -216,6 +239,7 @@ const readBundle = Effect.fn("Ratcast.readBundle")(function* readBundle(
 
   if (publishedAt < 0 || !Number.isSafeInteger(duration)) {
     return yield* new ImportRefused({
+      reason: "episode-time",
       message: `${input}: publication time or duration is out of range.`,
     });
   }
@@ -242,7 +266,7 @@ const readBundle = Effect.fn("Ratcast.readBundle")(function* readBundle(
     link: bundle.youtube_url,
     length: audio.length,
     duration,
-    explicit: false,
+    explicit: bundle.explicit,
     type: "full",
   };
 
@@ -261,7 +285,10 @@ const readBundle = Effect.fn("Ratcast.readBundle")(function* readBundle(
 });
 
 const Drafts = Schema.Struct({
-  settings: Schema.Struct({ language: Schema.String }),
+  settings: Schema.Struct({
+    language: Schema.String,
+    explicit: Schema.Boolean,
+  }),
   episodes: Schema.Array(Episode),
   withdrawn: Schema.optional(Schema.Array(EpisodeId)),
   firstReleased: Schema.Array(FirstRelease),
@@ -274,10 +301,18 @@ const planImport = Effect.fn("Ratcast.planImport")(function* planImport(
 ) {
   const { episodes, settings } = state;
 
+  const explicitByEpisode = new Map<string, boolean>(
+    episodes.map(({ id, explicit }) => [id, explicit])
+  );
+
   const bundles = validated.map(({ episode, media }) => ({
     media,
     episode: {
       ...episode,
+      explicit:
+        episode.explicit ??
+        explicitByEpisode.get(episode.id) ??
+        settings.explicit,
       transcripts: episode.transcripts.map((transcript) => ({
         ...transcript,
         language: settings.language,
@@ -294,9 +329,9 @@ const planImport = Effect.fn("Ratcast.planImport")(function* planImport(
 
     if (blocked === "withdrawn") {
       yield* Console.log(`Skipped ${episode.id}: withdrawn.`);
-    } else if (blocked === "published-text") {
+    } else if (blocked === "published-correction") {
       yield* Console.log(
-        `Skipped ${episode.id}: bundle text differs from published episode's working title or notes. Use --overwrite-corrections to replace them.`
+        `Skipped ${episode.id}: bundle differs from the published episode's working title, notes or explicit rating. Use --overwrite-corrections to replace them.`
       );
     } else if (
       !isDeepStrictEqual(
@@ -332,6 +367,7 @@ export const importBundles = Effect.fn("Ratcast.importBundles")(
 
     if (ids.size !== validated.length) {
       return yield* new ImportRefused({
+        reason: "duplicate-episode",
         message: "Each bundle must have a different episode slug.",
       });
     }
@@ -359,6 +395,7 @@ export const importBundles = Effect.fn("Ratcast.importBundles")(
           old.length !== episode.length)
       ) {
         return yield* new ImportRefused({
+          reason: "immutable-episode",
           message: `${episode.id}: import cannot replace the episode's GUID or audio.`,
         });
       }
@@ -411,6 +448,7 @@ export const importBundles = Effect.fn("Ratcast.importBundles")(
         }
 
         return yield* new ImportRefused({
+          reason: "media-integrity",
           message: `${file.key}: immutable media verification failed (HTTP ${existing.status}).`,
         });
       }

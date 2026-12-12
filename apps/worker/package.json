@@ -17,10 +17,13 @@
     "@alchemy.run/domain": "2.0.0-beta.87",
     "@cfworker/json-schema": "4.1.1",
     "@modelcontextprotocol/sdk": "1.32.2",
+    "@rat-stack/capability": "workspace:*",
     "@ratcast/domain": "workspace:*",
     "@ratcast/feed": "workspace:*",
+    "@ratcast/reader": "workspace:*",
     "alchemy": "2.0.0-beta.87",
     "effect": "4.2.0",
+    "hls.js": "1.7.5",
     "saxes": "6.0.0"
   },
   "devDependencies": {

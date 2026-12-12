@@ -13,6 +13,8 @@ import { operatorTokenConfig, operatorTokenName } from "./OperatorToken.ts";
 import { prodStage } from "./PrivateBucket.ts";
 import { ProdNames } from "./ProdNames.ts";
 import { R2ReleaseObjects } from "./R2ReleaseObjects.ts";
+import { ReaderCode, readerCodeFrom } from "./ReaderCode.ts";
+import { showPageEnv } from "./ShowPageConfig.ts";
 import { statsKeyName } from "./stats/Record.ts";
 
 export const reconcileCron = "* * * * *";
@@ -49,16 +51,61 @@ export default class RatcastWorker extends Cloudflare.Worker<RatcastWorker>()(
       env[statsKeyName] = Redacted.make("synthetic-local-stats-key");
     }
 
-    const props = { env, main: import.meta.url };
-
     const names = yield* ProdNames;
 
-    return stage === prodStage && names !== null
-      ? { ...props, name: names.workerName }
-      : props;
+    if (names?.showPage !== undefined && (stage === prodStage || dev)) {
+      env[showPageEnv] = JSON.stringify(names.showPage);
+    }
+
+    const enableCode = yield* Config.Boolean("RATCAST_CODE_MODE").pipe(
+      Config.withDefault(false)
+    );
+
+    const bindings = enableCode
+      ? {
+          ...env,
+          RATCAST_CODE_MODE: "true",
+          RATCAST_CODE_LOADER: Cloudflare.WorkerLoader("RATCAST_CODE_LOADER"),
+          RATCAST_CODE_CLIENT: Cloudflare.RateLimit("RATCAST_CODE_CLIENT", {
+            namespaceId: 60_201,
+            simple: { limit: 6, period: 60 },
+          }),
+          RATCAST_CODE_GLOBAL: Cloudflare.RateLimit("RATCAST_CODE_GLOBAL", {
+            namespaceId: 60_202,
+            simple: { limit: 300, period: 60 },
+          }),
+        }
+      : env;
+
+    const player =
+      names?.showPage && (stage === prodStage || dev)
+        ? { assets: new URL("../dist/player", import.meta.url).pathname }
+        : {};
+
+    const props = { env: bindings, main: import.meta.url, ...player };
+
+    if (stage !== prodStage || names === null) {
+      return props;
+    }
+
+    const named = { ...props, name: names.workerName };
+
+    if (names.domain === undefined) {
+      return named;
+    }
+
+    const redirects = [...(names.redirectHosts ?? [])];
+
+    const domain =
+      redirects.length === 0 ? names.domain : { name: names.domain, redirects };
+
+    return { ...named, domain };
   }),
   Effect.gen(function* hostRatcast() {
-    const app = yield* RatcastApp;
+    const bindings = yield* Cloudflare.WorkerEnvironment;
+    const code = readerCodeFrom(bindings);
+
+    const app = yield* RatcastApp.pipe(Effect.provideService(ReaderCode, code));
 
     yield* Cloudflare.Workers.cron(reconcileCron, () =>
       Effect.all(

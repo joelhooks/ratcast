@@ -412,7 +412,7 @@ testcase("A7/A8: cancel wins before activation and loses afterwards", (api) =>
 );
 
 testcase(
-  "A9/A10: correct title and chapters, then withdraw the only item",
+  "A9/A10: correct title, chapters and explicit rating, then withdraw the only item",
   (api) =>
     Effect.gen(function* editorial() {
       const show = "editorial";
@@ -426,6 +426,10 @@ testcase(
       const original = yield* live(api, show, 1);
       const firstXml = (yield* feed(api, show)).text;
       const oldEpisode = original.manifest?.episodes[0];
+
+      expect(firstXml.split("<item>")[1]).toContain(
+        "<itunes:explicit>false</itunes:explicit>"
+      );
       expect(
         (yield* api.call(`/admin/media/${show}/chapters/one.json`, {
           method: "PUT",
@@ -450,7 +454,9 @@ testcase(
             "--notes",
             "Corrected notes",
             "--chapters",
-            "chapters/one.json"
+            "chapters/one.json",
+            "--explicit",
+            "true"
           )
         )
       ).toBe(true);
@@ -460,6 +466,10 @@ testcase(
       const xml = (yield* feed(api, show)).text;
       expect(xml).toContain("<title>Corrected title</title>");
       expect(xml).toContain("<description>Corrected notes</description>");
+      expect(xml.split("<item>")[1]).toContain(
+        "<itunes:explicit>true</itunes:explicit>"
+      );
+      expect(corrected.manifest?.episodes[0]?.explicit).toBe(true);
       expect(xml).toContain(
         `<podcast:chapters url="${api.url}/media/${show}/chapters/one.json"`
       );
@@ -473,6 +483,23 @@ testcase(
       expect((yield* api.call(`/media/${show}/chapters/one.json`)).status).toBe(
         200
       );
+
+      expect(
+        Exit.isSuccess(
+          yield* cli(
+            api,
+            token,
+            "episode",
+            "correct",
+            show,
+            "one",
+            "--explicit",
+            "false"
+          )
+        )
+      ).toBe(true);
+      expect((yield* api.state(show)).episodes[0]?.explicit).toBe(false);
+      expect((yield* feed(api, show)).text).toBe(xml);
 
       expect(
         Exit.isSuccess(

@@ -71,7 +71,8 @@ const Ledger = Schema.Struct({
   schedules: Schema.Array(Schema.Struct({ outcome: Schema.String })),
 });
 
-const fail = (message: string) => new ImportRefused({ message });
+const fail = (message: string) =>
+  new ImportRefused({ reason: "backup", message });
 
 const feedRoute = (slug: string, generation: number) =>
   `/admin/backup/${slug}/feeds/${generation}`;

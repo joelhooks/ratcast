@@ -13,12 +13,14 @@ export const Correction = Schema.Struct({
   title: Schema.optional(Text(255)),
   notes: Schema.optional(Text(4000)),
   chaptersKey: Schema.optional(Schema.NullOr(MediaKey)),
+  explicit: Schema.optional(Schema.Boolean),
 }).check(
   Schema.makeFilter(
-    ({ title, notes, chaptersKey }) =>
+    ({ title, notes, chaptersKey, explicit }) =>
       title !== undefined ||
       notes !== undefined ||
       chaptersKey !== undefined ||
+      explicit !== undefined ||
       "Supply at least one correction."
   )
 );

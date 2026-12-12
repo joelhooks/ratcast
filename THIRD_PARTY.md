@@ -65,3 +65,11 @@ SOFTWARE.
 - The anti-slop Oxlint rules are distributed with their [license](tools/oxlint/anti-slop/LICENSE) and [source record](tools/oxlint/anti-slop/UPSTREAM.md).
 - The vendored Stylistic padding rule retains its [license](tools/oxlint/anti-slop/vendor/eslint-stylistic/LICENSE) and [source record](tools/oxlint/anti-slop/vendor/eslint-stylistic/UPSTREAM.md).
 - The landmines Oxlint rules retain their [license](tools/oxlint/landmines/LICENSE) and [source record](tools/oxlint/landmines/UPSTREAM.md).
+
+## Rat Stack
+
+The capability contracts, projections and sandbox support in `packages/capability` and the Worker Loader integration in `apps/worker/src/ReaderSandbox.ts` adapt Rat Stack revision `3556f248a05467596102a7ce20f5a352d9beaff8`. The same revision informed the public discovery documents and protocol adapters. See the [upstream MIT license](packages/capability/LICENSE).
+
+## Browser playback
+
+[hls.js](https://github.com/video-dev/hls.js) 1.7.5 is distributed under [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0). Copyright 2017 Dailymotion. Portions derived from video.js copyright 2013–2015 Brightcove. The install step copies the unmodified ESM build and upstream notices into the Worker's static assets at `/hls.js` and `/hls-license.txt`.

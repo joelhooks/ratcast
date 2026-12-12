@@ -22,8 +22,9 @@
     "infra:destroy": "pnpm --filter @ratcast/infra run destroy",
     "infra:operator-secret": "pnpm --filter @ratcast/infra run operator-secret",
     "infra:stats-key": "pnpm --filter @ratcast/infra run stats-key",
+    "demo": "pnpm --filter @ratcast/worker exec node test/Demo.ts",
     "ratcast": "node apps/cli/src/main.ts",
-    "prepare": "effect-tsgo patch && if git rev-parse --git-dir >/dev/null 2>&1; then lefthook install; fi"
+    "prepare": "mkdir -p apps/worker/dist/player && cp apps/worker/node_modules/hls.js/dist/hls.min.mjs apps/worker/dist/player/hls.js && cp apps/worker/node_modules/hls.js/LICENSE apps/worker/dist/player/hls-license.txt && effect-tsgo patch && if git rev-parse --git-dir >/dev/null 2>&1; then lefthook install; fi"
   },
   "devDependencies": {
     "@effect/platform-node": "4.2.0",

@@ -7,13 +7,13 @@ type ImportHistory = Pick<
 > & {
   readonly episodes: readonly Pick<
     typeof Episode.Type,
-    "id" | "title" | "notes"
+    "id" | "title" | "notes" | "explicit"
   >[];
 };
 
 export const importBlock = (
   state: ImportHistory,
-  episode: Pick<typeof Episode.Type, "id" | "title" | "notes">,
+  episode: Pick<typeof Episode.Type, "id" | "title" | "notes" | "explicit">,
   overwriteCorrections: boolean
 ) => {
   if (state.withdrawn?.includes(episode.id) === true) {
@@ -26,9 +26,11 @@ export const importBlock = (
     !overwriteCorrections &&
     previous !== undefined &&
     state.firstReleased.some(({ episodeId }) => episodeId === episode.id) &&
-    (previous.title !== episode.title || previous.notes !== episode.notes)
+    (previous.title !== episode.title ||
+      previous.notes !== episode.notes ||
+      previous.explicit !== episode.explicit)
   ) {
-    return "published-text";
+    return "published-correction";
   }
 
   return null;

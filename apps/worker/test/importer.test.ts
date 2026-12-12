@@ -62,6 +62,7 @@ const bundleMetadata = Schema.fromJsonString(
     title: Schema.String,
     guest: Schema.Struct({ name: Schema.String }),
     published: Schema.String,
+    explicit: Schema.optional(Schema.Boolean),
   })
 );
 
@@ -100,6 +101,7 @@ const fakeBundle = Effect.fn("Test.fakeBundle")(function* fakeBundle(
       title: id === 1 ? "Example guest on podcast feeds" : "Podcast feeds",
       notes: "Generated notes.",
       episode: id,
+      explicit: id === 1 ? false : undefined,
       guest: { name: "Example guest" },
       host: { name: "Example host" },
       published: `2026-10-0${id}T12:13:14+00:00`,
@@ -135,9 +137,50 @@ const verifyCorrections = Effect.fn("Test.verifyCorrections")(
     const corrected = rows[0]?.slug;
     const withdrawn = rows[1]?.slug;
 
-    if (corrected === undefined || withdrawn === undefined) {
+    const previous = live.episodes.find(({ id }) => id === corrected);
+
+    if (
+      corrected === undefined ||
+      withdrawn === undefined ||
+      previous === undefined
+    ) {
       throw new Error("Need two bundles");
     }
+
+    const explicit = !previous.explicit;
+
+    expect(
+      (yield* api.command("CorrectEpisode", show, "correct-explicit", {
+        episodeId: corrected,
+        correction: { explicit },
+      })).status
+    ).toBe(200);
+
+    const stale = yield* Schema.decodeUnknownEffect(Schema.Json)({
+      episode: previous,
+      importPolicy: "protect-corrections",
+    });
+
+    const rejected = yield* api.command(
+      "PutEpisode",
+      show,
+      "stale-import",
+      stale
+    );
+
+    expect(rejected.status).toBe(422);
+    expect(rejected.text).toContain("PublishedTextProtected");
+
+    const explicitReplay: string[] = [];
+
+    expect(Exit.isSuccess(yield* cli([...args, "--yes"], explicitReplay))).toBe(
+      true
+    );
+    expect(explicitReplay).toEqual(["GET"]);
+    expect(
+      (yield* api.state(show)).episodes.find(({ id }) => id === corrected)
+        ?.explicit
+    ).toBe(explicit);
 
     expect(
       (yield* api.command("CorrectEpisode", show, "correct", {
@@ -236,7 +279,10 @@ test.provider(
       expect(yield* api.seed(show, [])).toEqual([200, 201]);
       expect(
         (yield* api.command("UpdateShow", show, "https-public-base", {
-          settings: settingsFor(show, "https://podcasts.example.test"),
+          settings: {
+            ...settingsFor(show, "https://podcasts.example.test"),
+            explicit: true,
+          },
         })).status
       ).toBe(200);
 
@@ -284,9 +330,12 @@ test.provider(
           ? row.title
           : `${row.title} with ${row.guest.name}`;
 
-        expect(drafts.episodes.find(({ id }) => id === row.slug)?.title).toBe(
-          title
-        );
+        const imported = drafts.episodes.find(({ id }) => id === row.slug);
+
+        expect(imported).toMatchObject({
+          title,
+          explicit: row.explicit ?? true,
+        });
       }
 
       const [draft] = drafts.episodes;

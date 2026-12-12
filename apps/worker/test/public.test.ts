@@ -50,6 +50,9 @@ test.provider(
       expect(feed.headers["content-length"]).toBe(String(feed.bytes));
       expect(feed.text).toContain(`${url.replace(/\/+$/u, "")}${media}`);
 
+      expect((yield* api.call("/")).status).toBe(404);
+      expect((yield* api.call("/", { method: "HEAD" })).status).toBe(404);
+
       const feedHead = yield* api.call("/shows/p/feed.xml", { method: "HEAD" });
       expect([
         feedHead.status,

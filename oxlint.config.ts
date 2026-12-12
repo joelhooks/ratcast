@@ -42,7 +42,11 @@ export default defineConfig({
   },
   overrides: [
     {
-      files: ["packages/domain/**/*.ts", "apps/worker/**/*.ts"],
+      files: [
+        "packages/domain/**/*.ts",
+        "packages/reader/**/*.ts",
+        "apps/worker/**/*.ts",
+      ],
       rules: {
         "unicorn/filename-case": [
           "error",

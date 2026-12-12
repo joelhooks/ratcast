@@ -8,14 +8,21 @@ import * as Schema from "effect/Schema";
 export class FixtureFailed extends Schema.TaggedError<
   FixtureFailed,
   { readonly brand: unique symbol }
->()("FixtureFailed", { message: Schema.String }) {}
+>()("FixtureFailed", {
+  fixture: Schema.Literals(["tone", "cover"]),
+  exitCode: Schema.Int,
+}) {
+  override get message() {
+    return `ffmpeg exited ${this.exitCode} while making the ${this.fixture}`;
+  }
+}
 
 export const toneSeconds = 30;
 
 export const coverPixels = 1400;
 
 const run = Effect.fn("Ratcast.ffmpeg")(function* run(
-  label: string,
+  label: "tone" | "cover",
   args: readonly string[]
 ) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -33,7 +40,8 @@ const run = Effect.fn("Ratcast.ffmpeg")(function* run(
   return code === 0
     ? yield* Effect.void
     : yield* new FixtureFailed({
-        message: `ffmpeg exited ${code} while making the ${label}`,
+        fixture: label,
+        exitCode: code,
       });
 });
 

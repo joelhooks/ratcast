@@ -4,18 +4,53 @@ import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
+import {
+  ShowPageConfig,
+  showPageOptions,
+} from "../apps/worker/src/ShowPageConfig.ts";
+
 const slug = Schema.String.check(
   Schema.isPattern(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u),
   Schema.isMaxLength(63)
 );
 
-export const DeploymentSchema = Schema.Struct({
+const hostname = Schema.String.check(
+  Schema.isMaxLength(253),
+  Schema.isPattern(
+    /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,58}[a-z0-9])$/iu
+  )
+);
+
+const deploymentFields = {
   accountId: Schema.String.check(Schema.isPattern(/^[a-f0-9]{32}$/iu)),
   stateStoreName: slug.check(Schema.isMaxLength(54)),
   workerName: slug,
   bucketName: slug.check(Schema.isMinLength(3)),
   profile: slug,
-});
+  domain: Schema.optionalKey(hostname),
+  redirectHosts: Schema.optionalKey(Schema.Array(hostname)),
+  homeShow: Schema.optionalKey(
+    Schema.toEncoded(ShowPageConfig.fields.homeShow)
+  ),
+  ...showPageOptions,
+};
+
+export const DeploymentSchema = Schema.Struct(deploymentFields).check(
+  Schema.makeFilter((config) => {
+    const redirects =
+      config.redirectHosts?.map((host) => host.toLowerCase()) ?? [];
+
+    if (redirects.length > 0 && config.domain === undefined) {
+      return "redirectHosts requires a primary domain.";
+    }
+
+    return (
+      (!redirects.includes(config.domain?.toLowerCase() ?? "") &&
+        new Set(redirects).size === redirects.length) ||
+      "redirectHosts must be unique and distinct from the primary domain."
+    );
+  })
+);
 
 export type Deployment = typeof DeploymentSchema.Type;
 
@@ -71,12 +106,8 @@ export const readDeployment = Effect.fn("Ratcast.readDeployment")(
       return result.success;
     }
 
-    const invalid = Object.entries(DeploymentSchema.fields).flatMap(
-      ([key, schema]) => (Schema.is(schema)(fields[key]) ? [] : [key])
-    );
-
     return yield* new DeploymentRefused({
-      message: `Invalid deploy/${filename}: set ${invalid.join(", ")} in its default export.`,
+      message: `Invalid deploy/${filename}: ${result.failure.message}`,
     });
   }
 );

@@ -10,11 +10,16 @@ import { sameAccount } from "./account-id.ts";
 export class AccountMismatch extends Schema.TaggedError<
   AccountMismatch,
   { readonly brand: unique symbol }
->()("AccountMismatch", { message: Schema.String }) {}
+>()("AccountMismatch", { pinned: Schema.String, found: Schema.String }) {
+  override get message() {
+    return `Ratcast is pinned to Cloudflare account ${this.pinned}, but these credentials belong to ${this.found}. Fix: use credentials for the account selected in the deploy config.`;
+  }
+}
 
 export const accountMismatch = (found: string, pinned: string) =>
   new AccountMismatch({
-    message: `Ratcast is pinned to Cloudflare account ${pinned}, but these credentials belong to ${found}. Fix: use credentials for the account selected in the deploy config.`,
+    pinned,
+    found,
   });
 
 export const accountPin = (pinned: string) =>

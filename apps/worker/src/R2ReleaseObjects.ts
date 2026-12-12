@@ -32,11 +32,15 @@ export const feedRecord = (
 });
 
 export const releaseObjectsWith = (bucket: R2) => {
-  const call = <A>(operation: string, run: (r2: R2) => Promise<A>) =>
+  const call = <A>(
+    operation: NonNullable<ObjectStoreUnavailable["operation"]>,
+    run: (r2: R2) => Promise<A>
+  ) =>
     Effect.tryPromise({
       try: () => run(bucket),
       catch: (cause) =>
         new ObjectStoreUnavailable({
+          operation,
           message: `${operation}: ${String(cause)}`,
         }),
     });

@@ -34,6 +34,7 @@ import { McpRoute } from "./Mcp.ts";
 import { bearerAuthorized, OperatorTokenLive } from "./OperatorToken.ts";
 import { PrivateObjects, PrivateObjectsLive } from "./PrivateBucket.ts";
 import { notFound, PublicRoutes } from "./PublicRoutes.ts";
+import { ReaderRoutes, isReaderPath } from "./ReaderRoutes.ts";
 import { Reconciler } from "./Reconciler.ts";
 import { recordMp3Header, storedDuration } from "./stats/MediaMeasurement.ts";
 import { observeBody, rawHit, statsKeyConfig } from "./stats/Record.ts";
@@ -107,6 +108,8 @@ const durationHeader = "x-ratcast-duration";
 
 const adminMedia = /^\/admin\/media\/(?<slug>[^/]+)\/(?<key>.+)$/u;
 
+const reading = (method: string) => method === "HEAD" || method === "GET";
+
 const feedPath = /^\/shows\/(?<slug>[^/]+)\/feed\.xml$/u;
 
 const mediaPath = /^\/media\/(?<slug>[^/]+)\/(?<key>.+)$/u;
@@ -144,6 +147,7 @@ export type Route<R = never> = (
 export const RatcastApp = Effect.gen(function* makeRatcastApp() {
   const { client } = yield* PrivateObjects;
   const routes = yield* PublicRoutes;
+  const reader = yield* ReaderRoutes;
   const stats = yield* Stats;
   const reconcile = yield* Reconciler;
   const api = yield* HttpRouter.toHttpEffect(OperatorHttpLive);
@@ -261,6 +265,10 @@ export const RatcastApp = Effect.gen(function* makeRatcastApp() {
   ) {
     if (!(yield* bearerAuthorized(request.headers.authorization))) {
       return unauthorized;
+    }
+
+    if (request.method === "PUT" && path.startsWith("/admin/reader/")) {
+      return yield* reader.upload(request, path.slice("/admin/reader/".length));
     }
 
     if (path === "/admin/grants") {
@@ -504,13 +512,15 @@ export const RatcastApp = Effect.gen(function* makeRatcastApp() {
       }
 
       const path = decoded.value;
-      const head = request.method === "HEAD";
-      const readable = head || request.method === "GET";
 
-      const feed = feedPath.exec(path)?.groups;
+      if (isReaderPath(path, request.method)) {
+        return yield* reader.serve(request, path, url);
+      }
 
-      if (feed !== undefined && readable) {
-        return yield* routes.feed(feed.slug ?? "", head);
+      const feed = feedPath.exec(path)?.groups?.slug;
+
+      if (feed !== undefined && reading(request.method)) {
+        return yield* routes.feed(feed, request.method === "HEAD");
       }
 
       const media = mediaPath.exec(path)?.groups;

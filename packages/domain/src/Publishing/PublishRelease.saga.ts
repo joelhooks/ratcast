@@ -112,6 +112,7 @@ export const PublishReleaseLive = PublishRelease.toLayer(
             return after.present
               ? yield* Effect.void
               : yield* new ObjectStoreUnavailable({
+                  operation: "verify write",
                   message: "the feed object was not visible after its put",
                 });
           }),

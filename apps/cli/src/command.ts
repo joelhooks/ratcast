@@ -23,15 +23,30 @@ import type { Json } from "./client.ts";
 import { writeFixtures } from "./fixtures.ts";
 import { feedAddress, podcastGuid, trimBase } from "./guid.ts";
 import { importBundles } from "./import.ts";
+import { uploadReader } from "./reader-upload.ts";
+import { wiki } from "./reader.ts";
 import { refreshAgentSnapshot } from "./stats-agents.ts";
 import { probeDuration, verifyFeed } from "./verify.ts";
+import { video } from "./video.ts";
 
 export const VERSION = "0.1.0";
 
 export class BadInput extends Schema.TaggedError<
   BadInput,
   { readonly brand: unique symbol }
->()("BadInput", { message: Schema.String }) {}
+>()("BadInput", {
+  reason: Schema.Literals([
+    "cover-format",
+    "unknown-media-type",
+    "missing-duration",
+    "incompatible-schedule",
+    "invalid-schedule",
+    "empty-correction",
+    "grant-expiry",
+    "missing-releases",
+  ]),
+  message: Schema.String,
+}) {}
 
 const url = Flag.String("url").pipe(
   Flag.withFallbackConfig(Config.String("RATCAST_URL")),
@@ -91,6 +106,7 @@ const sendSettings = (
 
     if (coverType === undefined || !coverType.startsWith("image/")) {
       return yield* new BadInput({
+        reason: "cover-format",
         message: "--cover must name a .png, .jpg or .jpeg media key",
       });
     }
@@ -155,6 +171,7 @@ const mediaPut = Command.make(
 
       if (type === undefined) {
         return yield* new BadInput({
+          reason: "unknown-media-type",
           message: `pass --type for ${input.file}; its extension names no supported audio or image type`,
         });
       }
@@ -210,6 +227,7 @@ const episodePut = Command.make(
 
       if (duration === null || !(duration > 0)) {
         return yield* new BadInput({
+          reason: "missing-duration",
           message: `pass --duration; no duration was recorded when ${input.audio} was uploaded`,
         });
       }
@@ -276,6 +294,7 @@ const publish = Command.make(
 
       if (input.prepared) {
         return yield* new BadInput({
+          reason: "incompatible-schedule",
           message:
             "--prepared promotes a frozen release now; it cannot be combined with --at.",
         });
@@ -285,6 +304,7 @@ const publish = Command.make(
 
       if (Option.isNone(dueAt)) {
         return yield* new BadInput({
+          reason: "invalid-schedule",
           message: `--at ${input.at.value} is not an ISO time or epoch milliseconds`,
         });
       }
@@ -359,6 +379,12 @@ const correct = Command.make(
       Flag.optional,
       Flag.withDescription("Uploaded chapters JSON key, or 'none' to remove")
     ),
+    explicit: Flag.Literals("explicit", ["true", "false"]).pipe(
+      Flag.optional,
+      Flag.withDescription(
+        "Set the episode explicit rating on the next release"
+      )
+    ),
   },
   (input) =>
     Effect.gen(function* correctEpisode() {
@@ -375,11 +401,17 @@ const correct = Command.make(
           onNone: () => ({}),
           onSome: (key) => ({ chaptersKey: key === "none" ? null : key }),
         }),
+        ...Option.match(input.explicit, {
+          onNone: () => ({}),
+          onSome: (value) => ({ explicit: value === "true" }),
+        }),
       };
 
       if (Object.keys(correction).length === 0) {
         return yield* new BadInput({
-          message: "Supply --title, --notes or --chapters.",
+          reason: "empty-correction",
+          message:
+            "Supply --title, --notes, --chapters or --explicit <true|false>.",
         });
       }
 
@@ -425,6 +457,7 @@ const grantIssue = Command.make(
 
       if (Option.isNone(expiresAt)) {
         return yield* new BadInput({
+          reason: "grant-expiry",
           message: "Supply a valid --expires value.",
         });
       }
@@ -460,7 +493,11 @@ const redrive = Command.make("redrive", releaseArgs, (input) =>
     ).pipe(
       Effect.tapError(Effect.logError),
       Effect.mapError(
-        () => new BadInput({ message: "ShowStatus did not list releases" })
+        () =>
+          new BadInput({
+            reason: "missing-releases",
+            message: "ShowStatus did not list releases",
+          })
       )
     );
 
@@ -563,7 +600,7 @@ const verify = Command.make(
   ({ base, slug: show }) => verifyFeed(base, show).pipe(Effect.flatMap(print))
 ).pipe(
   Command.withDescription(
-    "Signed out: check the feed's tags, HEAD and Range the enclosures, and ffprobe them"
+    "Signed out: check the feed and same-origin media, range requests, and Apple cover dimensions"
   )
 );
 
@@ -669,6 +706,9 @@ export const rootCommand = Command.make("ratcast").pipe(
     reconcileCommand,
     verify,
     importCommand,
+    wiki,
+    video,
+    uploadReader,
     backup,
     restore,
     fixtures,

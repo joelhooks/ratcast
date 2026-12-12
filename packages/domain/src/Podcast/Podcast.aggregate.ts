@@ -154,7 +154,7 @@ export class Podcast extends Domain.Aggregate(
             state,
             episode,
             importPolicy === "overwrite-corrections"
-          ) === "published-text"
+          ) === "published-correction"
         ) {
           return new PublishedTextProtected();
         }
@@ -213,6 +213,7 @@ export class Podcast extends Domain.Aggregate(
             ...episode,
             title: correction.title ?? episode.title,
             notes: correction.notes ?? episode.notes,
+            explicit: correction.explicit ?? episode.explicit,
             chaptersKey:
               correction.chaptersKey === undefined
                 ? episode.chaptersKey
