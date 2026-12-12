@@ -70,10 +70,11 @@ if (recording) {
     loading = true;
     notice.textContent = "Loading video…";
     try {
-      if (!video.canPlayType("application/vnd.apple.mpegurl")) {
-        const {default: Hls} = await import("/hls.js");
-        if (media !== video) return;
-        if (!Hls.isSupported()) return failed();
+      const native = video.canPlayType("application/vnd.apple.mpegurl");
+      const useLibrary = !native || window.MediaSource?.isTypeSupported('video/mp4; codecs="avc1.42E01E"');
+      const Hls = useLibrary ? await import("/hls.js").then(module => module.default, () => undefined) : undefined;
+      if (media !== video) return;
+      if (Hls?.isSupported()) {
         const separateCaptions = new URL(play.href).hostname === "stream.mux.com" && !!video.querySelector("track");
         hls = new Hls({startPosition: position, renderTextTracksNatively: !separateCaptions});
         hls.on(Hls.Events.ERROR, (_, error) => {
@@ -81,6 +82,8 @@ if (recording) {
         });
         hls.loadSource(play.href);
         hls.attachMedia(video);
+      } else if (!native) {
+        return failed();
       } else if (video.error) {
         video.load();
       }
