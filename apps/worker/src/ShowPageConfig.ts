@@ -6,6 +6,15 @@ import * as Schema from "effect/Schema";
 export const showPageEnv = "RATCAST_SHOW_PAGE";
 
 export const showPageOptions = {
+  coverIcon: Schema.optional(
+    Schema.Struct({
+      cover: WebLink,
+      data: Schema.String.check(
+        Schema.isMaxLength(4096),
+        Schema.isPattern(/^data:image\/webp;base64,UklGR[A-Za-z0-9+/]+={0,2}$/u)
+      ),
+    })
+  ),
   sourceRepo: Schema.optional(
     WebLink.check(Schema.isPattern(/^https:\/\/github\.com\/[\w-]+\/[\w.-]+$/u))
   ),

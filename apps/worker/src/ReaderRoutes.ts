@@ -39,7 +39,7 @@ import {
   staticResponse,
 } from "./StaticReader.ts";
 import type { Documents } from "./StaticReader.ts";
-import { playerScript } from "./WikiClient.ts";
+import { pageScript } from "./WikiClient.ts";
 import type { RenderConfig } from "./WikiReader.ts";
 import { readerScript, renderHtml, renderMarkdown } from "./WikiReader.ts";
 
@@ -176,11 +176,12 @@ const format = (path: string, header: string) => {
 const guideLinks =
   '</llms.txt>; rel="service-doc", </openapi.json>; rel="service-desc", </.well-known/api-catalog>; rel="api-catalog", </.well-known/ai-catalog.json>; rel="ai-catalog", </.well-known/mcp.json>; rel="service-desc", </.well-known/agent-card.json>; rel="service-desc", </.well-known/agent-skills/index.json>; rel="describedby"';
 
-const playerHash = Effect.promise(() =>
-  crypto.subtle.digest("SHA-256", new TextEncoder().encode(playerScript))
-).pipe(
-  Effect.map((bytes) => ` 'sha256-${Base64.encode(new Uint8Array(bytes))}'`)
-);
+const scriptHash = (script: string) =>
+  Effect.promise(() =>
+    crypto.subtle.digest("SHA-256", new TextEncoder().encode(script))
+  ).pipe(
+    Effect.map((bytes) => ` 'sha256-${Base64.encode(new Uint8Array(bytes))}'`)
+  );
 
 const content = (
   lib: Pick<Library, "generation">,
@@ -189,7 +190,7 @@ const content = (
   body: string,
   links = guideLinks,
   noIndex = false,
-  scriptHash = ""
+  scriptSource = ""
 ) => {
   const baseHeaders = {
     "content-type": type,
@@ -198,7 +199,7 @@ const content = (
     vary: "Accept",
     link: links,
     "x-content-type-options": "nosniff",
-    "content-security-policy": `default-src 'none'; style-src 'unsafe-inline'; script-src 'self'${scriptHash}; connect-src 'self' https://*.mux.com https://*.muxed.dev https://*.muxed.io; worker-src 'self' blob:; media-src 'self' blob: http: https:; img-src 'self' data: http: https:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
+    "content-security-policy": `default-src 'none'; style-src 'unsafe-inline'; script-src 'self'${scriptSource}; connect-src 'self' https://*.mux.com https://*.muxed.dev https://*.muxed.io; worker-src 'self' blob:; media-src 'self' blob: http: https:; img-src 'self' data: http: https:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
   };
 
   const headers = noIndex
@@ -276,9 +277,7 @@ const render = Effect.fn("Reader.render")(function* render(
     head ? "" : yield* body,
     links,
     type !== html || !indexable(base),
-    type === html && page.kind === "episode" && page.recordings[0]?.watch
-      ? yield* playerHash
-      : ""
+    type === html ? yield* scriptHash(pageScript(page)) : ""
   );
 });
 
@@ -298,6 +297,34 @@ export const documentKey = (path: string, accept: string) => {
   return type === html ? path : base + (type === json ? ".json" : ".md");
 };
 
+const inlinePortraits = (
+  lib: Library,
+  notes: typeof Companion.Type | undefined
+) => {
+  const portraits = new Map<string, string>();
+  const rows = lib.pages.find((page) => page.kind === "show")?.recordings ?? [];
+  let remaining = 65_536;
+
+  for (const record of rows) {
+    if (
+      record.thumbnail !== `${lib.origin}/episodes/${record.id}/thumbnail.webp`
+    ) {
+      continue;
+    }
+
+    const data = notes?.episodes.find(
+      (item) => item.id === record.id
+    )?.thumbnail;
+
+    if (data !== undefined && data.length <= remaining) {
+      portraits.set(record.thumbnail, data);
+      remaining -= data.length;
+    }
+  }
+
+  return portraits;
+};
+
 export const buildDocuments = Effect.fn("Reader.buildDocuments")(
   function* buildDocuments(
     lib: Library,
@@ -306,6 +333,7 @@ export const buildDocuments = Effect.fn("Reader.buildDocuments")(
     code: boolean
   ) {
     const files: Record<string, Documents[string]> = {};
+    const assets = { ...config, portraits: inlinePortraits(lib, notes) };
 
     const image = (
       path: string,
@@ -353,7 +381,7 @@ export const buildDocuments = Effect.fn("Reader.buildDocuments")(
           mime,
           "",
           lib,
-          config,
+          assets,
           notes !== undefined
         );
 

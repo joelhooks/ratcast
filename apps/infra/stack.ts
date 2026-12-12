@@ -32,6 +32,7 @@ export const ratcastStack = <Overrides = never>(
     domain,
     redirectHosts,
     homeShow,
+    coverIcon,
     listenLinks,
     appleId,
     sourceRepo,
@@ -47,7 +48,10 @@ export const ratcastStack = <Overrides = never>(
   const worker =
     homeShow === undefined
       ? names
-      : { ...names, showPage: { homeShow, listenLinks, appleId, sourceRepo } };
+      : {
+          ...names,
+          showPage: { homeShow, coverIcon, listenLinks, appleId, sourceRepo },
+        };
 
   return Alchemy.Stack(
     "Ratcast",

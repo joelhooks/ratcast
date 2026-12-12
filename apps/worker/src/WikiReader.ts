@@ -6,7 +6,7 @@ import { feedContentType } from "./Keys.ts";
 import { youtube } from "./PlaybackView.ts";
 import { readerPage, clock, iso, navItems } from "./ReaderView.ts";
 import type { ShowPageConfig } from "./ShowPageConfig.ts";
-import { playerScript } from "./WikiClient.ts";
+import { hasVideo, pageScript } from "./WikiClient.ts";
 import { wikiStyle } from "./WikiStyle.ts";
 
 export { readerScript } from "./WikiClient.ts";
@@ -309,6 +309,7 @@ const episodeList = (library: Library) => {
 const reader = readerPage();
 
 export type RenderConfig = typeof ShowPageConfig.Type & {
+  readonly portraits?: ReadonlyMap<string, string>;
   readonly posters?: ReadonlyMap<string, string>;
   readonly revision?: string | undefined;
 };
@@ -329,20 +330,31 @@ const presentation = (watch: Recording["watch"], config: RenderConfig) => {
     : { component: readerPage(undefined, frame), hint: "" };
 };
 
-const scripts = (
-  hydrate: boolean,
-  watch: Recording["watch"],
-  revision: string
-) => {
-  if (!hydrate) {
-    return "";
+const coverImage = (library: Library, config: RenderConfig) => {
+  if (config.coverIcon?.cover === library.cover) {
+    return config.coverIcon.data;
   }
 
-  const src = `/wiki.js${revision}`;
+  return library.thumbnail === undefined ? library.cover : "/cover-320.jpg";
+};
 
-  return watch
-    ? `<script type="module" id="start-player" data-src="${src}">${playerScript}</script>`
-    : `<link rel="modulepreload" href="/controls.js" fetchpriority="low"><script type="module" src="${src}"></script>`;
+const showPortraits = (page: Page, config: RenderConfig) => {
+  if (page.kind !== "show" || !config.portraits) {
+    return page;
+  }
+
+  const { portraits } = config;
+
+  const recordings = page.recordings.map((record) => {
+    const thumbnail =
+      record.thumbnail === undefined
+        ? undefined
+        : portraits.get(record.thumbnail);
+
+    return thumbnail === undefined ? record : { ...record, thumbnail };
+  });
+
+  return { ...page, recordings };
 };
 
 export const renderHtml = Effect.fn("Reader.renderHtml")(function* renderHtml(
@@ -357,8 +369,7 @@ export const renderHtml = Effect.fn("Reader.renderHtml")(function* renderHtml(
   const { component, hint } = presentation(watch, config);
   const cover = escape(watch?.poster ?? library.cover);
 
-  const icon =
-    library.thumbnail === undefined ? library.cover : "/cover-320.jpg";
+  const icon = coverImage(library, config);
 
   const imageAlt = watch ? title : `${escape(library.title)} cover`;
   const prose = summary(library, page);
@@ -378,7 +389,7 @@ export const renderHtml = Effect.fn("Reader.renderHtml")(function* renderHtml(
       : `?v=${encodeURIComponent(config.revision)}`;
 
   const home = page.kind === "show";
-  const hydrate = !home && page.recordings.length > 0;
+  const hydrate = hasVideo(page);
 
   const rendered = yield* HtmlServer.renderToHtml(
     component,
@@ -393,7 +404,7 @@ export const renderHtml = Effect.fn("Reader.renderHtml")(function* renderHtml(
       listen: config.listenLinks ?? [],
       ...(home ? episodeList(library) : { guests: {} }),
       sourceRepo: config.sourceRepo,
-      page,
+      page: showPortraits(page, config),
     },
     { includeProps: hydrate, static: true }
   );
@@ -433,8 +444,7 @@ ${
 <meta name="twitter:image:alt" content="${imageAlt}">
 ${config.appleId === undefined ? "" : `<meta name="apple-itunes-app" content="app-id=${escape(config.appleId)}">`}
 <script type="application/ld+json">${schema}</script>
-<script type="module" async src="/reader.js${revision}"></script>
-${scripts(hydrate, watch, revision)}
+<script type="module"${hydrate ? ` id="start-player" data-src="/wiki.js${revision}"` : ""}>${pageScript(page)}</script>
 <style>${wikiStyle}</style>
 </head>
 <body>

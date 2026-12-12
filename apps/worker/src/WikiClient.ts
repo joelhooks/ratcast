@@ -1,4 +1,5 @@
 import { publicTools } from "@ratcast/reader/Capabilities";
+import type { Page } from "@ratcast/reader/Types";
 
 export const readerScript = `
 document.addEventListener("keydown", (event) => {
@@ -43,11 +44,7 @@ if (!navigator.connection?.saveData && !["2g", "slow-2g"].includes(navigator.con
   document.addEventListener("focusin", anticipate);
 }
 
-const listen = async (event) => {
-  const details = event.target;
-  if (!(details instanceof HTMLDetailsElement) || !details.open ||
-      !details.querySelector("media-controller[audio]")) return;
-  document.removeEventListener("toggle", listen, true);
+const upgradeAudio = async () => {
   try {
     await import("/controls.js");
   } catch {
@@ -56,11 +53,18 @@ const listen = async (event) => {
   for (const audio of document.querySelectorAll("audio")) audio.controls = false;
   document.getElementById("reader").dataset.controls = "ready";
 };
+const listen = (event) => {
+  const details = event.target;
+  if (!(details instanceof HTMLDetailsElement) || !details.open ||
+      !details.querySelector("media-controller[audio]")) return;
+  document.removeEventListener("toggle", listen, true);
+  upgradeAudio();
+};
 document.addEventListener("toggle", listen, true);
 
 const context = navigator.modelContext;
 if (context?.registerTool) {
-  const tools = ${JSON.stringify(publicTools)};
+  const tools = ${JSON.stringify(publicTools).replaceAll("<", "\\u003c")};
   for (const {name, description, inputSchema} of tools) {
     context.registerTool({
       name, description, inputSchema,
@@ -141,3 +145,76 @@ root.addEventListener("playerready", () => {
 }, options);
 if (new URLSearchParams(location.search).has("t")) start();
 `;
+
+const audioScript = `
+const player = document.querySelector(".player");
+const audio = player.querySelector("audio");
+const notice = player.querySelector("[role=status]");
+const links = player.querySelectorAll("a[data-position]");
+const valid = time => Number.isFinite(time) && time >= 0 && time < Number(player.dataset.duration);
+const rows = Array.from(document.querySelectorAll(".timed[data-start]"));
+let active, previous;
+const sync = time => {
+  if (!valid(time)) return;
+  const seconds = Math.floor(time);
+  if (seconds !== previous) {
+    previous = seconds;
+    for (const link of links) {
+      const url = new URL(link.href);
+      url.searchParams.set("t", seconds + (link.dataset.position === "youtube" ? "s" : ""));
+      link.href = url.href;
+    }
+  }
+  const row = rows.findLast(item => Number(item.dataset.start) <= time);
+  if (active !== row) {
+    active?.classList.remove("active");
+    row?.classList.add("active");
+    active = row;
+  }
+};
+audio.addEventListener("play", upgradeAudio, { once: true });
+audio.addEventListener("playing", () => { notice.textContent = ""; });
+audio.addEventListener("error", () => { notice.textContent = "Playback failed. Try the audio download."; });
+audio.addEventListener("timeupdate", () => {
+  if (audio.readyState && !audio.seeking) sync(audio.currentTime);
+});
+const initial = Number(new URLSearchParams(location.search).get("t"));
+if (initial > 0 && valid(initial)) {
+  audio.currentTime = initial;
+  sync(initial);
+  active?.scrollIntoView({ block: "center" });
+}
+document.addEventListener("click", event => {
+  const stamp = event.target.closest?.("a[data-seek]");
+  if (!stamp || stamp.dataset.seek !== player.dataset.episode || event.button ||
+      event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+  const time = Number(stamp.dataset.at);
+  if (!valid(time)) return;
+  event.preventDefault();
+  audio.currentTime = time;
+  sync(time);
+  const url = new URL(location.href);
+  url.searchParams.set("t", String(time));
+  history.replaceState(null, "", url);
+  audio.play().catch(() => {
+    if (audio.paused && !audio.error) notice.textContent = "Press play to continue.";
+  });
+});
+`;
+
+export const hasVideo = (page: Page) =>
+  page.kind === "episode" && page.recordings[0]?.watch !== undefined;
+
+const withPlayer = readerScript + playerScript;
+
+const withAudio = readerScript + audioScript;
+
+export const pageScript = (page: Page) => {
+  if (hasVideo(page)) {
+    return withPlayer;
+  }
+
+  return page.kind !== "show" && page.recordings.length > 0
+    ? withAudio
+    : readerScript;
+};

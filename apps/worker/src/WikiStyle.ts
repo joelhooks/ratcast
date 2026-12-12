@@ -44,6 +44,7 @@ media-controller[audio]{clear:both;margin:.65rem 0;max-width:34rem}
 @keyframes native-controls{from{visibility:hidden}to{visibility:visible}}
 audio::-webkit-media-controls-enclosure{animation:native-controls .16s steps(1)}
 media-control-bar{width:100%;align-items:center;background:#15151e}
+media-time-display{min-width:14ch;font-variant-numeric:tabular-nums}
 media-time-range{min-width:2rem;flex:1}
 media-volume-range{max-width:4.5rem}
 media-controller:not([audio]){aspect-ratio:16/9}

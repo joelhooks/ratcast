@@ -88,7 +88,8 @@ it.effect(
       expect(html).toContain('"@type":"PodcastEpisode"');
       expect(html).toContain('"startOffset":67,"endOffset":112');
       expect(html).not.toContain("<script>");
-      expect(html).toContain('src="/reader.js"');
+      expect(html).toContain(readerScript);
+      expect(html).not.toContain('src="/reader.js"');
       expect(html).not.toContain("data-tools");
       expect(readerScript).toContain('"name":"search"');
       expect(readerScript).toContain("context.registerTool");
@@ -151,7 +152,7 @@ it.effect(
 it.effect(
   "episode thumbnails share the title link and preserve text-only episodes",
   () =>
-    Effect.gen(function* portraits() {
+    Effect.gen(function* episodePortraits() {
       const show = {
         ...episode,
         kind: "show" as const,
@@ -175,6 +176,35 @@ it.effect(
         `<a href="/episodes/testing"><img src="${url}/thumbnail.webp" width="88" height="88" alt decoding="async">The recording</a>`
       );
       expect(html.match(/loading="lazy"/gu)).toHaveLength(1);
+
+      const data = "data:image/webp;base64,UklGRg==";
+      const coverIcon = { cover: library.cover, data };
+      const portraits = new Map([[`${url}/thumbnail.webp`, data]]);
+
+      const inline = yield* renderHtml(
+        library,
+        { ...show, recordings },
+        { ...config, coverIcon, portraits }
+      );
+
+      expect(inline).toContain(`<link rel="icon" href="${data}">`);
+      expect(inline).toContain(`<img src="${data}" width="108"`);
+      expect(inline).toContain(`<img src="${data}" width="88"`);
+      expect(inline).toContain(
+        `<img src="${origin}/episodes/second/thumbnail.webp"`
+      );
+      expect(inline).toContain(
+        `property="og:image" content="${library.cover}"`
+      );
+      expect(inline).not.toContain('<script type="module" src=');
+
+      const replaced = yield* renderHtml(
+        { ...library, cover: `${origin}/replacement.jpg` },
+        show,
+        { ...config, coverIcon }
+      );
+
+      expect(replaced).not.toContain(data);
     })
 );
 
@@ -311,10 +341,11 @@ it.effect(
       expect(show).toContain("<summary>Listen</summary>");
       expect(show).not.toContain("<video");
       expect(show).not.toContain("VideoObject");
-      expect(show).toContain('src="/reader.js"');
+      expect(show).toContain(readerScript);
+      expect(show).not.toContain('src="/reader.js"');
       expect(show).not.toContain("reader-state");
       expect(show).not.toContain("/wiki.js");
-      expect(show).not.toContain("/controls.js");
+      expect(show).not.toContain('href="/controls.js"');
       expect(show).not.toContain("image.example.test");
     })
 );
@@ -335,8 +366,10 @@ it.effect(
 
       for (const html of [transcript, yield* render(episode)]) {
         expect(html).toContain("<audio controls");
-        expect(html).toContain('id="reader-state"');
-        expect(html).toContain('src="/wiki.js"');
+        expect(html).not.toContain('id="reader-state"');
+        expect(html).not.toContain("/wiki.js");
+        expect(html).toContain('audio.addEventListener("timeupdate"');
+        expect(html).toContain('audio.addEventListener("play", upgradeAudio');
         expect(html).not.toContain("<video");
         expect(html).not.toContain("VideoObject");
         expect(html).not.toContain('class="mode"');

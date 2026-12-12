@@ -66,7 +66,11 @@ const controls = (h: View, video: boolean) =>
 
 export const audio = (h: View, record: Recording, hidden = false) =>
   Controller(h)
-    .attrs({ audio: "", hidden: hidden ? "" : undefined })
+    .attrs({
+      audio: "",
+      defaultduration: String(record.duration),
+      hidden: hidden ? "" : undefined,
+    })
     .children(
       h.audio
         .attrs({
