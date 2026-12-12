@@ -2,11 +2,15 @@ import { expect, it } from "@effect/vitest";
 import { ShowSlug } from "@ratcast/domain/Podcast/Podcast.id";
 import type { Library, Page } from "@ratcast/reader/Types";
 import * as Effect from "effect/Effect";
+import * as Base64 from "effect/encoding/Base64";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
 
 import { AttachPlayer } from "../src/client/Playback.ts";
+import { posters } from "../src/Poster.ts";
 import { Message, Intent } from "../src/ReaderModel.ts";
+import { buildDocuments } from "../src/ReaderRoutes.ts";
 import { readerPage } from "../src/ReaderView.ts";
 import { readerScript, renderHtml, renderMarkdown } from "../src/WikiReader.ts";
 
@@ -213,7 +217,7 @@ it.effect(
       expect(html).toContain(
         'property="og:image" content="https://image.example.test/testing.jpg?time=2&amp;width=1280"'
       );
-      expect(html).toContain('src="/wiki.js?v=release-2"');
+      expect(html).toContain('data-src="/wiki.js?v=release-2"');
     })
 );
 
@@ -228,8 +232,9 @@ it.effect(
       expect(html).toContain("<media-fullscreen-button");
       expect(html).toContain("<media-time-range");
       expect(html).toContain('id="reader-state"');
-      expect(html).toContain('src="/wiki.js"');
-      expect(html).toContain('rel="modulepreload" href="/controls.js"');
+      expect(html).toContain('id="start-player" data-src="/wiki.js"');
+      expect(html).not.toContain('<script type="module" src="/wiki.js"');
+      expect(html).not.toContain('<link rel="modulepreload"');
       expect(html).toContain(
         'rel="preload" as="image" href="https://image.example.test/testing.jpg?time=2&amp;width=1280" fetchpriority="high"'
       );
@@ -413,5 +418,122 @@ it.effect(
       scene
         .expect(HtmlLocator.role("link", { name: "YouTube" }))
         .toHaveAttribute("href", "https://www.youtube.com/watch?v=abc&t=67s");
+    })
+);
+
+const mux =
+  "https://image.mux.com/abcdefghijkl/thumbnail.webp?time=12&width=960";
+
+const withPreview = (preview: string): Page => ({
+  ...hosted,
+  url,
+  recordings: hosted.recordings.map((record) => ({
+    ...record,
+    watch: { ...watch, preview },
+  })),
+});
+
+it.effect(
+  "a static episode includes one small frame and authorizes only the exact player loader",
+  () =>
+    Effect.gen(function* embedded() {
+      const lib = { ...library, pages: [withPreview(mux)] };
+      const bytes = new TextEncoder().encode("RIFF1234WEBPtest");
+      const requests: Request[] = [];
+
+      const frames = yield* posters(lib).pipe(
+        Effect.provideService(FetchHttpClient.Fetch, (input, init) => {
+          requests.push(new Request(input, init));
+
+          return Promise.resolve(
+            new Response(bytes, {
+              headers: {
+                "content-type": "image/webp",
+                "content-length": String(bytes.length),
+              },
+            })
+          );
+        })
+      );
+
+      expect(requests).toHaveLength(1);
+      expect(requests[0]?.url).toBe(mux.replace("width=960", "width=768"));
+      expect(requests[0]?.redirect).toBe("error");
+
+      const files = yield* buildDocuments(
+        lib,
+        undefined,
+        { ...config, posters: frames },
+        false
+      );
+
+      const doc = files[episode.path];
+      const html = doc?.body ?? "";
+      const image = `data:image/webp;base64,${Base64.encode(bytes)}`;
+      expect(html.split(image)).toHaveLength(2);
+      expect(html).toContain(`<img class="preview" alt src="${image}"`);
+      expect(html).not.toContain(' poster="');
+      expect(html).not.toContain('rel="preload" as="image"');
+      expect(html).toContain(`"thumbnailUrl":"${watch.poster}"`);
+      expect(files[`${episode.path}.json`]?.body).toContain(mux);
+      expect(files[`${episode.path}.md`]?.body).not.toContain(image);
+
+      const loader = html
+        .split('id="start-player" data-src="/wiki.js">')[1]
+        ?.split("</script>")[0];
+
+      expect(loader).toContain("playerready");
+
+      const digest = yield* Effect.promise(() =>
+        crypto.subtle.digest("SHA-256", new TextEncoder().encode(loader))
+      );
+
+      expect(doc?.headers["content-security-policy"]).toContain(
+        `script-src 'self' 'sha256-${Base64.encode(new Uint8Array(digest))}';`
+      );
+    })
+);
+
+it.effect(
+  "poster fetching skips other origins and falls back to the public image on malformed or oversized responses",
+  () =>
+    Effect.gen(function* fallback() {
+      const lib = {
+        ...library,
+        pages: [
+          withPreview(mux),
+          withPreview(mux.replace("image.mux.com", "other.example.test")),
+          { ...withPreview(mux), kind: "transcript" as const },
+        ],
+      };
+
+      for (const length of [16, 40_000]) {
+        let count = 0;
+
+        const frames = yield* posters(lib).pipe(
+          Effect.provideService(FetchHttpClient.Fetch, () => {
+            count += 1;
+
+            return Promise.resolve(
+              new Response(new Uint8Array(length), {
+                headers: {
+                  "content-type": "image/webp",
+                  "content-length": String(length),
+                },
+              })
+            );
+          })
+        );
+
+        expect(count).toBe(1);
+        expect(frames.size).toBe(0);
+
+        const html = yield* renderHtml(lib, withPreview(mux), {
+          ...config,
+          posters: frames,
+        });
+
+        expect(html).toContain(`poster="${mux.replace("&", "&amp;")}"`);
+      }
     })
 );

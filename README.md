@@ -132,6 +132,8 @@ Use stable HTTPS URLs on the show's origin without query strings or fragments. S
 
 The server renders a watch page with a poster, playable source, captions when available, Open Graph and Twitter cards, and a `PodcastEpisode` containing a `VideoObject`. Every chapter becomes a `Clip` linked to its start time. The same recordings appear in the video extension of `/sitemap.xml`, Markdown, JSON and the public reader tools. Only episode pages advertise video to search engines. The browser requests the stream on play and loads the local HLS library only when it needs it.
 
+During a static rebuild, the [poster adapter](apps/worker/src/Poster.ts) fetches a 768 px Mux preview and embeds it once in the watch page if it fits in 32 KiB. A missing or oversized preview falls back to the original image URL. Social cards and structured data keep the full-size poster. A small script authorized by its SHA-256 digest loads Effect UI and Media Chrome when a visitor points at, focuses or activates a playback control. Timestamp links load the player immediately.
+
 ## Public wiki
 
 [Effect UI](apps/worker/src/ReaderView.ts) renders the entire reader on the Worker. Only pages with a dedicated player hydrate that same component in the browser. On the homepage, opening Listen loads Media Chrome. The [playback adapter](apps/worker/src/client/Playback.ts) connects its messages to the media elements. Titles, episode notes, chapters, transcripts and ordinary links work with JavaScript off.

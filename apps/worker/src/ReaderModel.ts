@@ -40,7 +40,6 @@ export const ReaderModel = Schema.Struct({
   surface: Surface,
   notice: Schema.String,
   position: Schema.Finite,
-  mounted: Schema.Boolean,
 });
 
 export type State = typeof ReaderModel.Type;
@@ -60,7 +59,6 @@ export const initial = (page: typeof Page.Type): State => ({
   surface:
     page.kind === "episode" && page.recordings[0]?.watch ? "Poster" : "Audio",
   notice: "",
-  mounted: false,
   position: -1,
 });
 
@@ -76,7 +74,6 @@ export const update = (model: State, message: ReaderEvent): State => {
     ClickedTime: ({ seconds }) => request(Intent.cases.Seek.make({ seconds })),
     ChangedSurface: ({ surface, notice }) => ({
       ...model,
-      mounted: true,
       surface,
       notice,
     }),

@@ -10,6 +10,7 @@ import {
 import { Companion, makeLibrary } from "@ratcast/reader/Library";
 import type { Library } from "@ratcast/reader/Types";
 import * as Effect from "effect/Effect";
+import * as Base64 from "effect/encoding/Base64";
 import type * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as Response from "effect/http/HttpServerResponse";
 import * as Option from "effect/Option";
@@ -26,6 +27,7 @@ import {
 } from "./Discovery.ts";
 import { sha256 } from "./Grants.ts";
 import { feedCache } from "./Keys.ts";
+import { posters } from "./Poster.ts";
 import { PrivateObjects } from "./PrivateBucket.ts";
 import { protocol } from "./PublicProtocols.ts";
 import { ReaderCode } from "./ReaderCode.ts";
@@ -37,6 +39,7 @@ import {
   staticResponse,
 } from "./StaticReader.ts";
 import type { Documents } from "./StaticReader.ts";
+import { playerScript } from "./WikiClient.ts";
 import type { RenderConfig } from "./WikiReader.ts";
 import { readerScript, renderHtml, renderMarkdown } from "./WikiReader.ts";
 
@@ -173,13 +176,20 @@ const format = (path: string, header: string) => {
 const guideLinks =
   '</llms.txt>; rel="service-doc", </openapi.json>; rel="service-desc", </.well-known/api-catalog>; rel="api-catalog", </.well-known/ai-catalog.json>; rel="ai-catalog", </.well-known/mcp.json>; rel="service-desc", </.well-known/agent-card.json>; rel="service-desc", </.well-known/agent-skills/index.json>; rel="describedby"';
 
+const playerHash = Effect.promise(() =>
+  crypto.subtle.digest("SHA-256", new TextEncoder().encode(playerScript))
+).pipe(
+  Effect.map((bytes) => ` 'sha256-${Base64.encode(new Uint8Array(bytes))}'`)
+);
+
 const content = (
   lib: Pick<Library, "generation">,
   head: boolean,
   type: string,
   body: string,
   links = guideLinks,
-  noIndex = false
+  noIndex = false,
+  scriptHash = ""
 ) => {
   const baseHeaders = {
     "content-type": type,
@@ -188,8 +198,7 @@ const content = (
     vary: "Accept",
     link: links,
     "x-content-type-options": "nosniff",
-    "content-security-policy":
-      "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self' https://*.mux.com https://*.muxed.dev https://*.muxed.io; worker-src 'self' blob:; media-src 'self' blob: http: https:; img-src 'self' http: https:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+    "content-security-policy": `default-src 'none'; style-src 'unsafe-inline'; script-src 'self'${scriptHash}; connect-src 'self' https://*.mux.com https://*.muxed.dev https://*.muxed.io; worker-src 'self' blob:; media-src 'self' blob: http: https:; img-src 'self' data: http: https:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
   };
 
   const headers = noIndex
@@ -266,7 +275,10 @@ const render = Effect.fn("Reader.render")(function* render(
     type,
     head ? "" : yield* body,
     links,
-    type !== html || !indexable(base)
+    type !== html || !indexable(base),
+    type === html && page.kind === "episode" && page.recordings[0]?.watch
+      ? yield* playerHash
+      : ""
   );
 });
 
@@ -448,10 +460,12 @@ export const ReaderRoutes = Effect.gen(function* readerRoutes() {
             return yield* Effect.die("Reader inputs changed during build");
           }
 
+          const library = makeLibrary(manifest, notes);
+
           return yield* buildDocuments(
-            makeLibrary(manifest, notes),
+            library,
             notes,
-            config,
+            { ...config, posters: yield* posters(library) },
             code !== undefined
           );
         })

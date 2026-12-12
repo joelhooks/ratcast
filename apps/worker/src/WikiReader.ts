@@ -6,6 +6,7 @@ import { feedContentType } from "./Keys.ts";
 import { youtube } from "./PlaybackView.ts";
 import { readerPage, clock, iso, navItems } from "./ReaderView.ts";
 import type { ShowPageConfig } from "./ShowPageConfig.ts";
+import { playerScript } from "./WikiClient.ts";
 import { wikiStyle } from "./WikiStyle.ts";
 
 export { readerScript } from "./WikiClient.ts";
@@ -308,6 +309,7 @@ const episodeList = (library: Library) => {
 const reader = readerPage();
 
 export type RenderConfig = typeof ShowPageConfig.Type & {
+  readonly posters?: ReadonlyMap<string, string>;
   readonly revision?: string | undefined;
 };
 
@@ -315,6 +317,33 @@ const posterHint = (watch: Recording["watch"]) =>
   watch
     ? `<link rel="preload" as="image" href="${escape(watch.preview ?? watch.poster)}" fetchpriority="high">`
     : "";
+
+const presentation = (watch: Recording["watch"], config: RenderConfig) => {
+  const frame =
+    watch?.preview === undefined
+      ? undefined
+      : config.posters?.get(watch.preview);
+
+  return frame === undefined
+    ? { component: reader, hint: posterHint(watch) }
+    : { component: readerPage(undefined, frame), hint: "" };
+};
+
+const scripts = (
+  hydrate: boolean,
+  watch: Recording["watch"],
+  revision: string
+) => {
+  if (!hydrate) {
+    return "";
+  }
+
+  const src = `/wiki.js${revision}`;
+
+  return watch
+    ? `<script type="module" id="start-player" data-src="${src}">${playerScript}</script>`
+    : `<link rel="modulepreload" href="/controls.js" fetchpriority="low"><script type="module" src="${src}"></script>`;
+};
 
 export const renderHtml = Effect.fn("Reader.renderHtml")(function* renderHtml(
   library: Library,
@@ -325,6 +354,7 @@ export const renderHtml = Effect.fn("Reader.renderHtml")(function* renderHtml(
   const canonical = escape(canonicalUrl(page));
   const episode = page.kind === "episode" ? page.recordings[0] : undefined;
   const watch = episode?.watch;
+  const { component, hint } = presentation(watch, config);
   const cover = escape(watch?.poster ?? library.cover);
 
   const icon =
@@ -351,7 +381,7 @@ export const renderHtml = Effect.fn("Reader.renderHtml")(function* renderHtml(
   const hydrate = !home && page.recordings.length > 0;
 
   const rendered = yield* HtmlServer.renderToHtml(
-    reader,
+    component,
     {
       title: library.title,
       author: library.author,
@@ -373,8 +403,7 @@ export const renderHtml = Effect.fn("Reader.renderHtml")(function* renderHtml(
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-${posterHint(watch)}
-${hydrate ? '<link rel="modulepreload" href="/controls.js" fetchpriority="low">' : ""}
+${hint}
 <title>${title}</title>
 <meta name="description" content="${description}">
 <link rel="canonical" href="${canonical}">
@@ -405,7 +434,7 @@ ${
 ${config.appleId === undefined ? "" : `<meta name="apple-itunes-app" content="app-id=${escape(config.appleId)}">`}
 <script type="application/ld+json">${schema}</script>
 <script type="module" async src="/reader.js${revision}"></script>
-${hydrate ? `<script type="module" src="/wiki.js${revision}"></script>` : ""}
+${scripts(hydrate, watch, revision)}
 <style>${wikiStyle}</style>
 </head>
 <body>

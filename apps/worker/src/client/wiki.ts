@@ -5,7 +5,12 @@ import { HtmlHydrate } from "effect/ui/html";
 import { readerPage } from "../ReaderView.ts";
 import { AttachPlayer } from "./Playback.ts";
 
-const app = readerPage(AttachPlayer);
+const app = readerPage(
+  AttachPlayer,
+  document.querySelector<HTMLImageElement>(
+    '.screen img.preview[src^="data:image/webp;base64,"]'
+  )?.src
+);
 
 const state = Schema.fromJsonString(
   Schema.Record(Schema.String, Schema.Unknown)
@@ -31,6 +36,7 @@ const hydrate = Effect.gen(function* hydrate() {
 
   yield* root.adopted;
   container.dataset.hydrated = "true";
+  container.dispatchEvent(new Event("playerready"));
 
   if (container.querySelector("media-controller")) {
     yield* Effect.tryPromise(() => import("./controls.ts")).pipe(

@@ -80,3 +80,64 @@ if (context?.registerTool) {
   }
 }
 `;
+
+export const playerScript = `
+const root = document.getElementById("reader");
+const url = document.getElementById("start-player").dataset.src;
+const events = new AbortController();
+const options = { signal: events.signal, capture: true };
+let loading, pending;
+const finish = () => {
+  events.abort();
+  root.removeAttribute("aria-busy");
+};
+const start = () => {
+  if (loading) return;
+  const hint = document.createElement("link");
+  hint.rel = "modulepreload";
+  hint.href = "/controls.js";
+  document.head.append(hint);
+  loading = import(url).catch(() => {
+    finish();
+    const mode = root.querySelector(".mode");
+    const switchMode = audio => {
+      root.querySelector(".screen").hidden = audio;
+      root.querySelector("media-controller[audio]").hidden = !audio;
+      mode.textContent = audio ? "Watch video" : "Audio only";
+    };
+    switchMode(root.hasAttribute("data-audio"));
+    root.removeAttribute("data-audio");
+    mode.addEventListener("click", () => switchMode(!root.querySelector(".screen").hidden));
+    root.querySelector(".screen [role=status]").textContent = "Video controls unavailable. Open the stream or choose audio.";
+  });
+};
+const target = event => event.target.closest?.(".play, .mode, a[data-seek]");
+const anticipate = event => { if (target(event)) start(); };
+for (const event of ["pointerover", "pointerdown", "focusin"]) {
+  root.addEventListener(event, anticipate, options);
+}
+root.addEventListener("click", event => {
+  const button = target(event);
+  if (!button || event.button || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+  event.preventDefault();
+  event.stopPropagation();
+  pending = button;
+  root.toggleAttribute("data-audio", button.matches(".mode"));
+  root.setAttribute("aria-busy", "true");
+  start();
+}, options);
+root.addEventListener("playerready", () => {
+  finish();
+  if (root.hasAttribute("data-audio")) {
+    const screen = root.querySelector(".screen");
+    const switched = new MutationObserver(() => {
+      if (!screen.hidden) return;
+      switched.disconnect();
+      root.removeAttribute("data-audio");
+    });
+    switched.observe(screen, { attributes: true, attributeFilter: ["hidden"] });
+  }
+  pending?.click();
+}, options);
+if (new URLSearchParams(location.search).has("t")) start();
+`;

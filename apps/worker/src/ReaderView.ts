@@ -296,7 +296,13 @@ const search = (h: View, page: Page) =>
     h.button.attr("type", "submit").children("Search")
   );
 
-const main = (h: View, props: Props, model: State, attach?: PlaybackMount) => {
+const main = (
+  h: View,
+  props: Props,
+  model: State,
+  attach?: PlaybackMount,
+  frame?: string
+) => {
   const { page, featured } = props;
   const root = h.main.attrs({ id: "reader-main", tabindex: "-1" });
 
@@ -326,7 +332,7 @@ const main = (h: View, props: Props, model: State, attach?: PlaybackMount) => {
     h.h1(page.title),
     current && meta(h, current),
     page.kind === "search" && search(h, page),
-    current && player(h, current, page, props.language, model),
+    current && player(h, current, page, props.language, model, frame),
     page.description && h.p.class("notes").children(page.description),
     page.sections.map((s) => sectionView(h, s, page, model.position))
   );
@@ -362,7 +368,7 @@ const footer = (h: View, props: Props) =>
         )
   );
 
-export const readerPage = (attach?: PlaybackMount) =>
+export const readerPage = (attach?: PlaybackMount, frame?: string) =>
   Html.component({
     name: "RatcastReader",
     props: ReaderProps,
@@ -380,7 +386,7 @@ export const readerPage = (attach?: PlaybackMount) =>
             .children("Skip to content"),
           header(h, h.props),
           navigation(h, h.props.page),
-          main(h, h.props, model, attach),
+          main(h, h.props, model, attach, frame),
           footer(h, h.props)
         ),
   });

@@ -80,7 +80,13 @@ export const audio = (h: View, record: Recording, hidden = false) =>
       controls(h, false)
     );
 
-const screen = (h: View, record: Recording, language: string, model: State) => {
+const screen = (
+  h: View,
+  record: Recording,
+  language: string,
+  model: State,
+  frame?: string
+) => {
   const { watch } = record;
 
   if (!watch) {
@@ -99,7 +105,7 @@ const screen = (h: View, record: Recording, language: string, model: State) => {
         class: "preview",
         alt: "",
         hidden: playing ? "" : undefined,
-        src: watch.preview ?? watch.poster,
+        src: frame ?? watch.preview ?? watch.poster,
         fetchpriority: "high",
         decoding: "sync",
       }),
@@ -114,7 +120,10 @@ const screen = (h: View, record: Recording, language: string, model: State) => {
               playsinline: "",
               preload: "none",
               crossorigin: "anonymous",
-              poster: watch.preview ?? watch.poster,
+              poster:
+                frame === undefined
+                  ? (watch.preview ?? watch.poster)
+                  : undefined,
               "aria-label": record.title,
               slot: "media",
               tabindex: "-1",
@@ -135,6 +144,7 @@ const screen = (h: View, record: Recording, language: string, model: State) => {
           Loading(h).attr("slot", "centered-chrome"),
           controls(h, true)
         ),
+      h.p.attrs({ class: "meta", role: "status" }).children(model.notice),
       h.a
         .attrs({
           class: "play",
@@ -193,7 +203,8 @@ export const player = (
   record: Recording,
   page: Page,
   language: string,
-  model: State
+  model: State,
+  frame?: string
 ) => {
   const path = `/episodes/${record.id}`;
   const transcript = page.kind === "transcript";
@@ -228,7 +239,7 @@ export const player = (
       "data-duration": String(record.duration),
     })
     .children(
-      hosted && screen(h, record, language, model),
+      hosted && screen(h, record, language, model, frame),
       audio(h, record, hosted && model.surface !== "Audio"),
       h.div.class("links").children(
         hosted &&
@@ -236,7 +247,6 @@ export const player = (
             .attrs({
               type: "button",
               class: "mode",
-              disabled: model.mounted ? undefined : "",
             })
             .on("click", Message.ClickedMode())
             .children(model.surface === "Audio" ? "Watch video" : "Audio only"),
@@ -257,6 +267,7 @@ export const player = (
             .children(subtitles.length === 1 ? "Download SRT" : title)
         )
       ),
-      h.p.attrs({ class: "meta", role: "status" }).children(model.notice)
+      (!hosted || model.surface === "Audio") &&
+        h.p.attrs({ class: "meta", role: "status" }).children(model.notice)
     );
 };
