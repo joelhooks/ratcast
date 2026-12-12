@@ -89,7 +89,7 @@ Point a Streamable HTTP MCP client at `$RATCAST_URL/mcp` with the grant as its b
 
 ## Add video
 
-The episode page owns the player and timestamps. You can keep an external video link as a second destination. With Mux, you keep the master and Mux encodes and delivers adaptive HLS. With your own HLS origin, you serve the playlists and segments yourself. Audio-only shows need neither.
+[Media Chrome](https://www.media-chrome.org/) provides the audio and video controls. The same player handles both Mux and your own HLS streams. The episode page owns the player and timestamps. You can keep an external video link as a second destination. With Mux, you keep the master and Mux encodes and delivers adaptive HLS. With your own HLS origin, you serve the playlists and segments yourself. Audio-only shows need neither.
 
 ### Mux
 
@@ -133,6 +133,10 @@ Use stable HTTPS URLs on the show's origin without query strings or fragments. S
 The server renders a watch page with a poster, playable source, captions when available, Open Graph and Twitter cards, and a `PodcastEpisode` containing a `VideoObject`. Every chapter becomes a `Clip` linked to its start time. The same recordings appear in the video extension of `/sitemap.xml`, Markdown, JSON and the public reader tools. Only episode pages advertise video to search engines. The browser requests the stream on play and loads the local HLS library only when it needs it.
 
 ## Public wiki
+
+[Effect UI](apps/worker/src/ReaderView.ts) renders the entire reader on the Worker. The browser hydrates that same component from the serialized page and model. The [playback adapter](apps/worker/src/client/Playback.ts) connects its messages to the media elements. Titles, episode notes, chapters, transcripts and ordinary links work with JavaScript off.
+
+Run `pnpm build:reader` after editing the client. Install, demo, plan and deploy run this step automatically. The Worker serves its own bundles, loading controls on pages with media and HLS.js only when a video needs it.
 
 Set `homeShow` to the published show slug in the deployment config. The Worker serves the committed release at `/` and preserves each `/episodes/<id>` address. Guest, interest and reference pages point back to the original recordings. Chapters and transcripts use `?t=<seconds>`. The player carries the current position between video, audio, the transcript and YouTube.
 

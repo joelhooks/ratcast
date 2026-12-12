@@ -185,6 +185,15 @@ const publish = Effect.fn("Demo.publish")(function* publish(target: Target) {
     });
   }
 
+  const wiki = yield* HttpClient.get(`${target.url}/wiki.js`);
+
+  if (wiki.status !== 200 || !(yield* wiki.text).includes("RatcastReader")) {
+    return yield* new DemoFailed({
+      reason: "missing-home",
+      message: "The Effect UI reader bundle is unavailable.",
+    });
+  }
+
   const hls = yield* HttpClient.get(`${target.url}/hls.js`);
 
   if (hls.status !== 200 || !(yield* hls.text).includes("as default")) {

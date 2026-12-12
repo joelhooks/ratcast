@@ -107,14 +107,12 @@ test.provider(
       const head = yield* api.call("/", { method: "HEAD" });
       expect(head.headers).toMatchObject({
         "content-type": "text/html; charset=utf-8",
-        "cache-control": feed.headers["cache-control"],
+        "cache-control": `${feed.headers["cache-control"]}, no-transform`,
         "x-ratcast-generation": feed.headers["x-ratcast-generation"],
       });
       expect([head.status, head.bytes]).toEqual([200, 0]);
       expect(page.headers["content-type"]).toBe(head.headers["content-type"]);
-      expect(page.text).toContain(
-        "<h1>Show &lt;em&gt; &amp; &quot;title&quot;</h1>"
-      );
+      expect(page.text).toContain('<h1>Show &lt;em&gt; &amp; "title"</h1>');
       expect(page.text).toContain("Résumé &lt;/title&gt;&lt;script&gt;");
       expect(page.text).not.toContain("<script>");
       expect(page.text).not.toContain(settings.ownerEmail);
@@ -131,7 +129,7 @@ test.provider(
         '<meta name="apple-itunes-app" content="app-id=42">'
       );
       expect(page.text).toContain(
-        'https://listen.example.test/?a=1&amp;b=2">Listen &amp; &quot;share&quot;'
+        'https://listen.example.test/?a=1&amp;b=2">Listen &amp; "share"'
       );
       expect(page.text).toContain(
         '<time datetime="2025-01-02T00:00:00.000Z">Jan 2, 2025</time> · 0:30'
@@ -144,7 +142,7 @@ test.provider(
       );
       const media = `/media/${slug}/episodes/new.mp3`;
       expect(page.text).toContain(
-        `<audio controls preload="none" aria-label="new &lt;clip&gt;" src="${settings.publicBase}${media}">`
+        `<audio controls preload="none" aria-label="new &lt;clip&gt;" src="${settings.publicBase}${media}" slot="media">`
       );
       expect(feed.text).toContain(`url="${settings.publicBase}${media}"`);
 

@@ -72,4 +72,6 @@ The capability contracts, projections and sandbox support in `packages/capabilit
 
 ## Browser playback
 
-[hls.js](https://github.com/video-dev/hls.js) 1.7.5 is distributed under [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0). Copyright 2017 Dailymotion. Portions derived from video.js copyright 2013–2015 Brightcove. The install step copies the unmodified ESM build and upstream notices into the Worker's static assets at `/hls.js` and `/hls-license.txt`.
+[hls.js](https://github.com/video-dev/hls.js) 1.7.5 is distributed under [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0). Copyright 2017 Dailymotion. Portions derived from video.js copyright 2013–2015 Brightcove. The reader build bundles the playback library at `/hls.js` and serves the upstream notices at `/hls-license.txt`.
+
+[Media Chrome](https://github.com/muxinc/media-chrome) 4.19.5 provides the audio and video web components. Copyright 2020 Mux, Inc. Its MIT license ships at `/media-chrome-license.txt`.

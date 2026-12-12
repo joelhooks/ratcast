@@ -33,7 +33,21 @@
           "effect/process/ChildProcess",
           "effect/process/ChildProcessSpawner",
           "effect/rpc/RpcMiddleware",
-          "effect/workflow/WorkflowEngine"
+          "effect/workflow/WorkflowEngine",
+          "effect/ui/Mount#Factory",
+          "effect/ui/Mount#makeStream",
+          "effect/ui/UiSchema#TaggedEnum",
+          "effect/ui/html/Html#H",
+          "effect/ui/html/Html#PointerPayload",
+          "effect/ui/html/Html#component",
+          "effect/ui/html/Html#customElement",
+          "effect/ui/html/HtmlHydrate#decodeProps",
+          "effect/ui/html/HtmlHydrate#hydrateEffect",
+          "effect/ui/html/HtmlServer#renderToHtml",
+          "effect/ui/html/HtmlServer#serializeState",
+          "effect/ui/html/testing/HtmlLocator#role",
+          "effect/ui/html/testing/HtmlScene#make",
+          "effect/ui/testing/Locator#attr"
         ]
       }
     ]

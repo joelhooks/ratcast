@@ -10,7 +10,8 @@
     "typecheck": "effect-tsrs diagnostics --project tsconfig.json --strict --type-check",
     "check": "pnpm run typecheck",
     "test": "node test/faults.ts",
-    "test:plain": "vitest run"
+    "test:plain": "vitest run",
+    "build:reader": "rolldown -c rolldown.config.mjs && cp node_modules/hls.js/LICENSE dist/player/hls-license.txt && cp node_modules/media-chrome/LICENSE dist/player/media-chrome-license.txt"
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.87",
@@ -24,6 +25,7 @@
     "alchemy": "2.0.0-beta.87",
     "effect": "4.2.0",
     "hls.js": "1.7.5",
+    "media-chrome": "4.19.5",
     "saxes": "6.0.0"
   },
   "devDependencies": {
@@ -32,6 +34,7 @@
     "@effect/vitest": "4.2.0",
     "@ratcast/cli": "workspace:*",
     "@types/node": "24.19.4",
+    "rolldown": "1.3.4",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
   }

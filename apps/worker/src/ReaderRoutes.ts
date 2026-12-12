@@ -175,7 +175,7 @@ const content = (
 ) => {
   const baseHeaders = {
     "content-type": type,
-    "cache-control": feedCache,
+    "cache-control": type === html ? `${feedCache}, no-transform` : feedCache,
     "x-ratcast-generation": String(lib.generation),
     vary: "Accept",
     link: links,
@@ -193,14 +193,14 @@ const content = (
     : Response.text(body, { headers });
 };
 
-const render = (
+const render = Effect.fn("Reader.render")(function* render(
   request: Request,
   path: string,
   url: URL,
   library: Library,
   config: typeof ShowPageConfig.Type,
   hasReader: boolean
-) => {
+) {
   const head = request.method === "HEAD";
 
   const route =
@@ -233,7 +233,7 @@ const render = (
     query
   }>; rel="alternate"; type="application/json"`;
 
-  const body = () => {
+  const body = Effect.gen(function* renderBody() {
     if (type === json) {
       return JSON.stringify({
         generation: library.generation,
@@ -254,18 +254,18 @@ const render = (
       return renderMarkdown(library, page);
     }
 
-    return renderHtml(library, page, config, publicTools);
-  };
+    return yield* renderHtml(library, page, config, publicTools);
+  });
 
   return content(
     library,
     head,
     type,
-    head ? "" : body(),
+    head ? "" : yield* body,
     links,
     type !== html || !indexable(base)
   );
-};
+});
 
 const limitedText = (request: Request, max: number) =>
   Effect.gen(function* body() {
@@ -570,7 +570,7 @@ export const ReaderRoutes = Effect.gen(function* readerRoutes() {
     }
 
     if (request.method !== "POST") {
-      return render(
+      return yield* render(
         request,
         path,
         url,

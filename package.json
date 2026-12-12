@@ -17,14 +17,15 @@
     "test": "turbo run test test:fence --summarize",
     "test:fence": "vitest run --config scripts/vitest.config.ts",
     "build": "turbo run build",
-    "infra:plan": "pnpm --filter @ratcast/infra run plan",
-    "infra:deploy": "pnpm --filter @ratcast/infra run deploy",
+    "infra:plan": "pnpm build:reader && pnpm --filter @ratcast/infra run plan",
+    "infra:deploy": "pnpm build:reader && pnpm --filter @ratcast/infra run deploy",
     "infra:destroy": "pnpm --filter @ratcast/infra run destroy",
     "infra:operator-secret": "pnpm --filter @ratcast/infra run operator-secret",
     "infra:stats-key": "pnpm --filter @ratcast/infra run stats-key",
-    "demo": "pnpm --filter @ratcast/worker exec node test/Demo.ts",
+    "demo": "pnpm build:reader && pnpm --filter @ratcast/worker exec node test/Demo.ts",
     "ratcast": "node apps/cli/src/main.ts",
-    "prepare": "mkdir -p apps/worker/dist/player && cp apps/worker/node_modules/hls.js/dist/hls.min.mjs apps/worker/dist/player/hls.js && cp apps/worker/node_modules/hls.js/LICENSE apps/worker/dist/player/hls-license.txt && effect-tsgo patch && if git rev-parse --git-dir >/dev/null 2>&1; then lefthook install; fi"
+    "prepare": "pnpm build:reader && effect-tsgo patch && if git rev-parse --git-dir >/dev/null 2>&1; then lefthook install; fi",
+    "build:reader": "pnpm --filter @ratcast/worker run build:reader"
   },
   "devDependencies": {
     "@effect/platform-node": "4.2.0",

@@ -1,52 +1,67 @@
-export interface Entry {
-  readonly title: string;
-  readonly url: string;
-  readonly text?: string;
-  readonly start?: number;
-  readonly episodeId?: string;
-}
+import * as Schema from "effect/Schema";
 
-export interface Section {
-  readonly title: string;
-  readonly entries: readonly Entry[];
-}
+const optionalText = Schema.optionalKey(Schema.String);
 
-export interface Recording {
-  readonly guid?: string;
-  readonly id: string;
-  readonly title: string;
-  readonly publishedAt: number;
-  readonly duration: number;
-  readonly audio: string;
-  readonly video?: string;
-  readonly watch?: {
-    readonly playback: string;
-    readonly poster: string;
-    readonly uploadedAt: number;
-    readonly captions?: string;
-  };
-  readonly thumbnail?: string;
-  readonly transcripts: readonly Entry[];
-  readonly chapters?: string;
-}
+export const EntrySchema = Schema.Struct({
+  title: Schema.String,
+  url: Schema.String,
+  text: optionalText,
+  start: Schema.optionalKey(Schema.Finite),
+  episodeId: optionalText,
+});
 
-export interface Page {
-  readonly path: string;
-  readonly url: string;
-  readonly title: string;
-  readonly description: string;
-  readonly kind:
-    | "show"
-    | "episode"
-    | "transcript"
-    | "guest"
-    | "interest"
-    | "reference"
-    | "index"
-    | "search";
-  readonly sections: readonly Section[];
-  readonly recordings: readonly Recording[];
-}
+export type Entry = typeof EntrySchema.Type;
+
+export const SectionSchema = Schema.Struct({
+  title: Schema.String,
+  entries: Schema.Array(EntrySchema),
+});
+
+export type Section = typeof SectionSchema.Type;
+
+export const RecordingSchema = Schema.Struct({
+  guid: optionalText,
+  id: Schema.String,
+  title: Schema.String,
+  publishedAt: Schema.Finite,
+  duration: Schema.Finite,
+  audio: Schema.String,
+  video: optionalText,
+  watch: Schema.optionalKey(
+    Schema.Struct({
+      playback: Schema.String,
+      poster: Schema.String,
+      uploadedAt: Schema.Finite,
+      captions: optionalText,
+    })
+  ),
+  thumbnail: optionalText,
+  transcripts: Schema.Array(EntrySchema),
+  chapters: optionalText,
+});
+
+export type Recording = typeof RecordingSchema.Type;
+
+export const PageSchema = Schema.Struct({
+  path: Schema.String,
+  url: Schema.String,
+  title: Schema.String,
+  description: Schema.String,
+  kind: Schema.Literals([
+    "show",
+    "episode",
+    "transcript",
+    "guest",
+    "interest",
+    "reference",
+    "index",
+    "search",
+  ]),
+  sections: Schema.Array(SectionSchema),
+  recordings: Schema.Array(RecordingSchema),
+});
+
+export type Page = typeof PageSchema.Type;
 
 export interface Library {
   readonly slug?: string;

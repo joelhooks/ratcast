@@ -1,14 +1,10 @@
-import type {
-  Entry,
-  Library,
-  Page,
-  Recording,
-  Section,
-} from "@ratcast/reader/Types";
-import * as DateTime from "effect/DateTime";
-import * as Option from "effect/Option";
+import type { Entry, Library, Page, Recording } from "@ratcast/reader/Types";
+import * as Effect from "effect/Effect";
+import { HtmlServer } from "effect/ui/html";
 
 import { feedContentType } from "./Keys.ts";
+import { youtube } from "./PlaybackView.ts";
+import { readerPage, clock, iso, navItems } from "./ReaderView.ts";
 import type { ShowPageConfig } from "./ShowPageConfig.ts";
 import { wikiStyle } from "./WikiStyle.ts";
 
@@ -27,66 +23,6 @@ const escape = (value: string) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
-
-const pad = (v: number) => String(v).padStart(2, "0");
-
-const clock = (time: number) => {
-  const seconds = Math.floor(time);
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor(seconds / 60) % 60;
-  const mm = hours === 0 ? String(minutes) : `${hours}:${pad(minutes)}`;
-
-  return `${mm}:${pad(seconds % 60)}`;
-};
-
-const dateLabel = new Intl.DateTimeFormat("en-US", {
-  dateStyle: "medium",
-  timeZone: "UTC",
-});
-
-const date = (time: number) => Option.getOrUndefined(DateTime.make(time));
-
-const iso = (time: number) => {
-  const value = date(time);
-
-  return value === undefined ? "" : DateTime.formatIso(value);
-};
-
-const meta = (record: Recording) => {
-  const when = date(record.publishedAt);
-
-  const published =
-    when === undefined
-      ? ""
-      : `<time datetime="${DateTime.formatIso(when)}">${DateTime.formatIntl(when, dateLabel)}</time> · `;
-
-  return `<p class="meta">${published}${clock(record.duration)}</p>`;
-};
-
-const navItems = [
-  ["/", "Episodes"],
-  ["/guests", "Guests"],
-  ["/interests", "Interests"],
-  ["/references", "References"],
-  ["/search", "Search"],
-] as const;
-
-const nav = (page: Page) => {
-  const current = new URL(page.url).pathname;
-
-  return navItems
-    .map(([path, label]) => {
-      const selected =
-        current === path ||
-        current.startsWith(`${path}/`) ||
-        (path === "/" && current.startsWith("/episodes/"));
-
-      const key = path === "/search" ? ' aria-keyshortcuts="/"' : "";
-
-      return `<a href="${path}"${selected ? ' aria-current="page"' : ""}${key}>${label}</a>`;
-    })
-    .join("\n");
-};
 
 const canonicalUrl = (page: Page) => {
   const url = new URL(page.url);
@@ -109,232 +45,8 @@ const alt = (page: Page, format: string) => {
   return url.href;
 };
 
-const youtube = (value: string) => {
-  const host = URL.parse(value)?.hostname;
-
-  return (
-    host === "youtube.com" ||
-    host === "www.youtube.com" ||
-    host === "youtu.be" ||
-    host === "m.youtube.com"
-  );
-};
-
-const link = (href: string, title: string) =>
-  `<a href="${escape(href)}">${escape(title)}</a>`;
-
-const stamp = (entry: Entry, start: number) =>
-  `<a class="stamp" href="${escape(entry.url)}" data-seek="${escape(entry.episodeId ?? "")}" data-at="${start}" aria-label="Play at ${clock(start)}">${clock(start)}</a>`;
-
-const entryHtml = (section: Section, entry: Entry) => {
-  const detail =
-    entry.text === undefined
-      ? ""
-      : ` <span class="meta">· ${escape(entry.text)}</span>`;
-
-  if (entry.start === undefined) {
-    return `<li>${link(entry.url, entry.title)}${detail}</li>`;
-  }
-
-  const time = stamp(entry, entry.start);
-  const content = escape(entry.title);
-
-  if (section.title === "Highlights") {
-    return `<li><blockquote><p>“${content}”</p>${time}${detail}</blockquote></li>`;
-  }
-
-  return `<li class="timed" data-start="${entry.start}">${time}<span>${content}${detail}</span></li>`;
-};
-
-const sectionHtml = (section: Section, page: Page) => {
-  if (section.entries.length === 0) {
-    return "";
-  }
-
-  const items = section.entries
-    .map((entry) => entryHtml(section, entry))
-    .join("\n");
-
-  const passages = section.title === "Passages";
-  const transcript = page.kind === "episode" && section.title === "Transcript";
-  const ordered = passages || section.title === "Chapters";
-  const list = ordered ? "ol" : "ul";
-  const title = transcript ? "Read along" : section.title;
-  const heading = title === page.title ? "" : `<h2>${escape(title)}</h2>`;
-
-  return `<section>${heading}<${list}${passages ? ' class="passages"' : ""}>${items}</${list}></section>`;
-};
-
-const audio = (record: Recording) => {
-  const url = escape(record.audio);
-
-  return `<audio controls preload="none" aria-label="${escape(record.title)}" src="${url}"><a href="${url}">Download audio</a></audio>`;
-};
-
-const compactRecording = (
-  record: Recording,
-  entry: Entry | undefined,
-  guests: readonly Entry[]
-) => {
-  const path = `/episodes/${record.id}`;
-
-  const byline = guests.length
-    ? guests.map((g) => link(g.url, g.title)).join(", ")
-    : escape(entry?.text ?? "");
-
-  const name = byline === "" ? "" : `<span class="meta">${byline}</span>`;
-
-  const portrait =
-    record.thumbnail === undefined
-      ? ""
-      : `<img src="${escape(record.thumbnail)}" width="88" height="88" alt="" loading="lazy" decoding="async">`;
-
-  return `<article id="${escape(record.id)}">
-<h3><a href="${escape(path)}">${portrait}${escape(record.title)}</a></h3>
-<div class="byline">${name}${meta(record)}</div>
-${record.watch ? `<a class="watch" href="${escape(path)}" aria-label="Watch ${escape(record.title)}">Watch</a>` : ""}
-<details><summary>Listen</summary>
-${audio(record)}
-<div class="links">${link(path, "Episode page")}${record.video === undefined ? "" : link(record.video, youtube(record.video) ? "YouTube" : "Watch video")}</div>
-</details>
-</article>`;
-};
-
-const screen = (record: Recording, language: string) => {
-  const { watch } = record;
-
-  if (!watch) {
-    return "";
-  }
-
-  const captions =
-    watch.captions === undefined
-      ? ""
-      : `<track kind="captions" src="${escape(watch.captions)}" srclang="${escape(language)}" label="${language === "en" ? "English" : escape(language)}">`;
-
-  return `<div class="screen">
-<video playsinline preload="none" crossorigin="anonymous" poster="${escape(watch.poster)}" aria-label="${escape(record.title)}"><source src="${escape(watch.playback)}" type="application/vnd.apple.mpegurl">${captions}</video>
-<a class="play" href="${escape(watch.playback)}" aria-label="Play video"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M7 3v26l21-13z"/></svg></a>
-</div>`;
-};
-
-const player = (record: Recording, page: Page, language: string) => {
-  const { video } = record;
-  const path = `/episodes/${record.id}`;
-  const isTranscript = page.kind === "transcript";
-  const hosted = page.kind === "episode" && record.watch !== undefined;
-
-  const hasTranscript = page.sections.some(
-    (s) =>
-      s.title === "Transcript" &&
-      s.entries.some((entry) => entry.url.endsWith(`${path}/transcript`))
-  );
-
-  const episodeLabel = record.watch ? "Watch episode" : "Episode";
-
-  const related =
-    isTranscript || hasTranscript
-      ? `<a data-position="reader" href="${escape(isTranscript ? path : `${path}/transcript`)}">${isTranscript ? episodeLabel : "Transcript"}</a>`
-      : "";
-
-  const external =
-    video !== undefined && youtube(video)
-      ? `<a data-position="youtube" href="${escape(video)}">YouTube</a>`
-      : "";
-
-  return `<div class="player" data-episode="${escape(record.id)}" data-duration="${record.duration}">
-${hosted ? screen(record, language) : ""}
-${audio(record)}
-<div class="links">${hosted ? '<button type="button" class="mode" hidden>Audio only</button>' : ""}${external || (video === undefined ? "" : link(video, "Watch video"))}${related}${link(record.audio, "Download audio")}</div>
-<p class="meta" role="status"></p>
-</div>`;
-};
-
-const intro = (text: string) => {
-  const end = text.indexOf(". ");
-
-  if (text.length < 300 || end === -1) {
-    return `<p class="notes">${escape(text)}</p>`;
-  }
-
-  return `<p>${escape(text.slice(0, end + 1))}</p><details><summary>About the show</summary><p class="notes">${escape(text.slice(end + 2))}</p></details>`;
-};
-
-const header = (library: Library, page: Page) => {
-  const home = page.kind === "show";
-  const title = escape(library.title);
-
-  const name = home
-    ? `<h1>${title}</h1>`
-    : `<a class="brand" href="/">${title}</a>`;
-
-  return `<header${home ? "" : ' class="compact"'}>
-<a href="/" aria-label="Home"><img src="${library.thumbnail === undefined ? escape(library.cover) : "/cover-320.jpg"}" width="108" height="108" alt=""></a>
-<div><div class="byline">${name}<span class="meta">with ${escape(library.author)}</span></div>${home ? intro(page.description) : ""}</div>
-</header><nav aria-label="Browse">${nav(page)}</nav>`;
-};
-
-const searchForm = (page: Page) => {
-  const query = new URL(canonicalUrl(page)).searchParams.get("q") ?? "";
-
-  return `<form action="/search" role="search" method="get">
-<input id="q" name="q" type="search" aria-label="Search episodes and transcripts" placeholder="Search episodes and transcripts" value="${escape(query)}">
-<button type="submit">Search</button></form>`;
-};
-
 const entriesIn = (page: Page, title: string) =>
   page.sections.find((section) => section.title === title)?.entries ?? [];
-
-const main = (library: Library, page: Page) => {
-  if (page.kind === "show") {
-    const episodes = page.sections.find((s) => s.title === "Episodes");
-    const byUrl = new Map(library.pages.map((item) => [item.url, item]));
-
-    const featured = library.pages.find(
-      (item) =>
-        item.kind === "interest" && entriesIn(item, "Highlights").length >= 2
-    );
-
-    const question =
-      featured !== undefined && featured.description !== ""
-        ? `<p class="question">${link(featured.url, featured.description)}</p>`
-        : "";
-
-    const entries = new Map(
-      episodes?.entries.map((entry) => [entry.episodeId, entry])
-    );
-
-    const other = page.sections
-      .map((s) => (s === episodes ? "" : sectionHtml(s, page)))
-      .join("");
-
-    const list = page.recordings.map((record) => {
-      const entry = entries.get(record.id);
-      const detail = entry === undefined ? undefined : byUrl.get(entry.url);
-
-      return compactRecording(
-        record,
-        entry,
-        detail ? entriesIn(detail, "Guests") : []
-      );
-    });
-
-    return `${other}${question}<section><h2>Episodes</h2>${list.join("\n")}</section>`;
-  }
-
-  const [current] = page.recordings;
-
-  const introText = page.description
-    ? `<p class="notes">${escape(page.description)}</p>`
-    : "";
-
-  return `<h1>${escape(page.title)}</h1>
-${current ? meta(current) : ""}
-${page.kind === "search" ? searchForm(page) : ""}
-${current ? player(current, page, library.language) : ""}
-${introText}
-${page.sections.map((section) => sectionHtml(section, page)).join("\n")}`;
-};
 
 const summary = (library: Library, page: Page) => {
   if (page.kind === "transcript") {
@@ -575,17 +287,14 @@ const titleFor = (library: Library, page: Page) => {
   return `${page.title} | ${library.title}`;
 };
 
-const sourceLink = (repo: string | undefined) =>
-  repo === undefined
-    ? ""
-    : `<a class="source" href="${escape(repo)}" aria-label="Host your own podcast · Source on GitHub"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82A7.65 7.65 0 018 3.86a7.65 7.65 0 012 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8Z"/></svg> Host your own</a>`;
+const reader = readerPage();
 
-export const renderHtml = (
+export const renderHtml = Effect.fn("Reader.renderHtml")(function* renderHtml(
   library: Library,
   page: Page,
   config: typeof ShowPageConfig.Type,
   tools: readonly PublicTool[]
-): string => {
+) {
   const title = escape(titleFor(library, page));
   const canonical = escape(canonicalUrl(page));
   const episode = page.kind === "episode" ? page.recordings[0] : undefined;
@@ -603,9 +312,47 @@ export const renderHtml = (
     "\\u003c"
   );
 
-  const listen = (config.listenLinks ?? [])
-    .map((item) => link(item.url, item.label))
-    .join("\n");
+  const home = page.kind === "show";
+
+  const featured = home
+    ? library.pages.find(
+        (p) => p.kind === "interest" && entriesIn(p, "Highlights").length >= 2
+      )
+    : undefined;
+
+  const guests = home
+    ? Object.fromEntries(
+        library.pages.flatMap((item) => {
+          const [record] = item.recordings;
+
+          return item.kind === "episode" && record
+            ? [[record.id, entriesIn(item, "Guests")]]
+            : [];
+        })
+      )
+    : {};
+
+  const rendered = yield* HtmlServer.renderToHtml(
+    reader,
+    {
+      title: library.title,
+      author: library.author,
+      language: library.language,
+      cover: library.thumbnail === undefined ? library.cover : "/cover-320.jpg",
+      rss: library.rss,
+      md: alt(page, "md"),
+      json: alt(page, "json"),
+      listen: config.listenLinks ?? [],
+      guests,
+      featured:
+        featured !== undefined && featured.description !== ""
+          ? { url: featured.url, title: featured.description }
+          : undefined,
+      sourceRepo: config.sourceRepo,
+      page,
+    },
+    { includeProps: true }
+  );
 
   const catalog = tools.map(({ name, description: help, inputSchema }) => ({
     name,
@@ -621,6 +368,7 @@ export const renderHtml = (
 <title>${title}</title>
 <meta name="description" content="${description}">
 <link rel="canonical" href="${canonical}">
+<link rel="icon" href="${library.thumbnail === undefined ? escape(library.cover) : "/cover-320.jpg"}">
 ${page.kind === "search" ? '<meta name="robots" content="noindex,follow">' : '<meta name="robots" content="max-image-preview:large,max-video-preview:-1,max-snippet:-1">'}
 <link rel="alternate" type="${feedContentType}" href="${rss}" title="${escape(library.title)}">
 <link rel="alternate" type="text/markdown" href="${md}">
@@ -647,23 +395,15 @@ ${
 ${config.appleId === undefined ? "" : `<meta name="apple-itunes-app" content="app-id=${escape(config.appleId)}">`}
 <script type="application/ld+json">${schema}</script>
 <script type="module" src="/reader.js" data-tools="${escape(JSON.stringify(catalog))}"></script>
+<script type="module" src="/wiki.js"></script>
 <style>${wikiStyle}</style>
 </head>
 <body>
-<a class="skip" href="#reader-main">Skip to content</a>
-${header(library, page)}
-<main id="reader-main" tabindex="-1">${main(library, page)}</main>
-<footer>
-<a href="${rss}">RSS feed</a>
-${listen}
-<a href="${md}">Markdown</a>
-<a href="${json}">JSON</a>
-<a href="/llms.txt">Agent guide</a>
-${sourceLink(config.sourceRepo)}
-</footer>
+<div id="reader">${rendered.html}</div>
+<script id="reader-state" type="application/json">${HtmlServer.serializeState(rendered.state)}</script>
 </body>
 </html>`;
-};
+});
 
 const mdText = (value: string) =>
   value
